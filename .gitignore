@@ -12,3 +12,6 @@ desktop.ini
 
 # Package archives are generated outside this repo folder.
 *.zip
+
+__pycache__/
+*.pyc
