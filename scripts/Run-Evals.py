@@ -248,9 +248,9 @@ def validate_package_manifests(repo_root: Path) -> list[str]:
         mtext = manifest_path.read_text(encoding="utf-8")
         if "__pycache__" in mtext or ".pyc" in mtext:
             errors.append("PACKAGE-MANIFEST.md contains forbidden __pycache__ / .pyc entries.")
-        if "Version: 1.5.2" not in mtext:
-            errors.append("PACKAGE-MANIFEST.md must declare 'Version: 1.5.2'.")
-        for rel_ver in ("1.5.2 Release Notes", "1.5.1 Release Notes", "1.5.0 Release Notes", "1.4.1 Release Notes", "1.4.0 Release Notes", "1.3.0 Release Notes", "1.2.0 Release Notes"):
+        if "Version: 1.5.3" not in mtext:
+            errors.append("PACKAGE-MANIFEST.md must declare 'Version: 1.5.3'.")
+        for rel_ver in ("1.5.3 Release Notes", "1.5.2 Release Notes", "1.5.1 Release Notes", "1.5.0 Release Notes", "1.4.1 Release Notes", "1.4.0 Release Notes", "1.3.0 Release Notes", "1.2.0 Release Notes"):
             if rel_ver not in mtext:
                 errors.append(f"PACKAGE-MANIFEST.md is missing section '{rel_ver}'.")
         if "Vanilla C# MVVM Policy" not in mtext:
@@ -282,14 +282,14 @@ def validate_package_manifests(repo_root: Path) -> list[str]:
         cff_text = cff_path.read_text(encoding="utf-8")
         if "cff-version: 1.2.0" not in cff_text:
             errors.append("CITATION.cff must declare 'cff-version: 1.2.0'.")
-        if "version: 1.5.2" not in cff_text:
-            errors.append("CITATION.cff must declare 'version: 1.5.2'.")
+        if "version: 1.5.3" not in cff_text:
+            errors.append("CITATION.cff must declare 'version: 1.5.3'.")
 
     readme_path = repo_root / "README.md"
     if readme_path.is_file():
         rtext = readme_path.read_text(encoding="utf-8")
-        if "(v1.5.2)" not in rtext:
-            errors.append("README.md must reference package version '(v1.5.2)'.")
+        if "(v1.5.3)" not in rtext:
+            errors.append("README.md must reference package version '(v1.5.3)'.")
 
     comp_root = repo_root / "companion-skills/maui-step-guide-author"
     comp_manifest_path = comp_root / "PACKAGE-MANIFEST.md"
@@ -300,8 +300,8 @@ def validate_package_manifests(repo_root: Path) -> list[str]:
             if p.is_file() and "__pycache__" not in p.as_posix() and not p.name.endswith(".pyc")
         )
         ctext = comp_manifest_path.read_text(encoding="utf-8")
-        if "Version: 1.5.2" not in ctext:
-            errors.append("companion PACKAGE-MANIFEST.md must declare 'Version: 1.5.2'.")
+        if "Version: 1.5.3" not in ctext:
+            errors.append("companion PACKAGE-MANIFEST.md must declare 'Version: 1.5.3'.")
         c_inv = re.search(r"## Included Files\s*```text\n(?P<block>.*?)```", ctext, re.DOTALL)
         if not c_inv:
             errors.append("companion PACKAGE-MANIFEST.md missing '## Included Files' text block.")
@@ -637,6 +637,65 @@ def validate_install_and_compliance_scripts(repo_root: Path) -> list[str]:
                 )
                 if res_sp_mastered_ps.returncode != 0 or "[PEDAGOGICAL WARNING]" in res_sp_mastered_ps.stdout:
                     errors.append(f"Validate-Maui-ObsoleteApis.ps1 did not pass silently when SetProperty/ref is mastered: {res_sp_mastered_ps.stdout}")
+
+        # 6. Cross-platform PDF export table regression test (no clipped columns, no broken method/column names)
+        import importlib.util
+        vlb_path = repo_root / "project-template/Scripts/Validate-Learning-Book.py"
+        gen_pdf_path = repo_root / "project-template/Scripts/Generate-Learning-Book-Pdf.py"
+        if importlib.util.find_spec("playwright") is not None and importlib.util.find_spec("markdown_it") is not None and importlib.util.find_spec("pygments") is not None:
+            vlb_spec = importlib.util.spec_from_file_location("vlb_mod", vlb_path)
+            vlb_mod = importlib.util.module_from_spec(vlb_spec)
+            vlb_spec.loader.exec_module(vlb_mod)
+
+            gen_spec = importlib.util.spec_from_file_location("gen_pdf_mod", gen_pdf_path)
+            gen_mod = importlib.util.module_from_spec(gen_spec)
+            gen_spec.loader.exec_module(gen_mod)
+
+            pdf_eval_dir = tmp_path / "pdf_table_eval"
+            pdf_eval_dir.mkdir(parents=True, exist_ok=True)
+
+            # Negative case: clipped wide table + wrapped method/column name
+            bad_html = pdf_eval_dir / "bad_table.html"
+            bad_html.write_text(
+                """<!DOCTYPE html><html lang="he" dir="rtl"><head><meta charset="UTF-8"><style>
+                body { margin: 0; font-family: sans-serif; }
+                table.wide { border-collapse: collapse; }
+                table.wide th { white-space: nowrap; padding: 8px 16px; border: 1px solid #ccc; }
+                table.narrow { width: 140px; table-layout: fixed; border-collapse: collapse; }
+                table.narrow td, table.narrow th { word-break: break-all; border: 1px solid #ccc; padding: 4px; }
+                </style></head><body>
+                <table class="wide"><thead><tr>
+                  <th>Col1_VeryLongHeaderName</th><th>Col2_VeryLongHeaderName</th><th>Col3_VeryLongHeaderName</th>
+                  <th>Col4_VeryLongHeaderName</th><th>Col5_VeryLongHeaderName</th><th>Col6_VeryLongHeaderName</th>
+                </tr></thead><tbody><tr><td>1</td><td>2</td><td>3</td><td>4</td><td>5</td><td>6</td></tr></tbody></table>
+                <table class="narrow"><thead><tr><th>ColumnNameHeader</th><th>MethodName</th></tr></thead>
+                <tbody><tr><td>CreatedAtUtc</td><td><code>LoadStudentsWithCoursesAsync()</code></td></tr></tbody></table>
+                </body></html>""",
+                encoding="utf-8",
+            )
+            bad_issues = vlb_mod.validate_html(bad_html)
+            bad_kinds = {str(item.get("kind")) for item in bad_issues}
+            if "table-column-clipped" not in bad_kinds:
+                errors.append(f"Validate-Learning-Book.py did not catch clipped table columns at A4 width: {bad_issues}")
+            if "table-identifier-wrapped" not in bad_kinds:
+                errors.append(f"Validate-Learning-Book.py did not catch broken method/column names in table cells: {bad_issues}")
+
+            # Positive case: wide 6-column table rendered by Generate-Learning-Book-Pdf.py MUST pass with 0 issues
+            sample_md = """# בדיקת טבלאות בייצוא PDF
+
+| # | מחלקה (`Class`) | שם הפעולה (`Method`) | שם העמודה (`Column`) | רכיב (`Component`) | תיאור קצר |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| 1 | `StudentRepository` | `LoadStudentsWithCoursesAsync()` | `StudentId` | `Services/StudentRepository.cs` | טעינת תלמידים וקורסים |
+| 2 | `ArchitectureSmokeTests` | `TestHarness_WhenInitialized_PassesSanityCheck()` | `CreatedAtUtc` | `Tests/ArchitectureSmokeTests.cs` | בדיקת שפיות ראשונית |
+| 3 | `MapLocationService` | `CalculateRouteDistanceAsync()` | `CompletionStatus` | `Services/MapLocationService.cs` | חישוב מרחק בין נקודות |
+"""
+            missing_imgs: list[str] = []
+            good_html_content = gen_mod.generate_html_document(sample_md, {"app_name": "TableEvalApp"}, pdf_eval_dir, missing_imgs)
+            good_html = pdf_eval_dir / "good_table.html"
+            good_html.write_text(good_html_content, encoding="utf-8")
+            good_issues = vlb_mod.validate_html(good_html)
+            if good_issues:
+                errors.append(f"Generate-Learning-Book-Pdf.py produced table layout issues at A4 width: {good_issues}")
 
     return errors
 

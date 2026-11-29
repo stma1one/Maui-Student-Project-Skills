@@ -197,12 +197,28 @@ def validate_html(html_path: Path) -> list[dict[str, object]]:
 
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=True)
-        page = browser.new_page(viewport={"width": 1280, "height": 1800}, device_scale_factor=1)
+        # Validate at exact A4 printable width (210mm - 2 * 14mm margins = 182mm ~= 688px at 96 DPI)
+        page = browser.new_page(viewport={"width": 688, "height": 1000}, device_scale_factor=1)
         page.goto(html_path.resolve().as_uri(), wait_until="networkidle")
         page.emulate_media(media="print")
+        page.evaluate("() => (document.fonts && document.fonts.ready) ? document.fonts.ready : Promise.resolve()")
+        page.evaluate("() => { window.dispatchEvent(new Event('beforeprint')); }")
         issues = page.evaluate(
             """() => {
                 const issues = [];
+                const viewportWidth = document.documentElement.clientWidth || 688;
+
+                function countVisualLines(rectList) {
+                    const lineTops = [];
+                    for (const r of rectList) {
+                        if (r.width < 0.5 || r.height < 0.5) continue;
+                        if (!lineTops.some(top => Math.abs(top - r.top) <= 2.5)) {
+                            lineTops.push(r.top);
+                        }
+                    }
+                    return lineTops.length;
+                }
+
                 for (const image of document.querySelectorAll('img')) {
                     if (!image.complete || image.naturalWidth === 0 || image.naturalHeight === 0) {
                         issues.push({ kind: 'image-not-rendered', message: image.getAttribute('src') || '(missing src)' });
@@ -217,6 +233,80 @@ def validate_html(html_path: Path) -> list[dict[str, object]]:
                         issues.push({ kind: 'vertical-clipping', message: element.tagName.toLowerCase(), className: element.className });
                     }
                 }
+
+                // Table column clipping & unbroken method/column identifier checks
+                const identTokenRe = /[A-Za-z_][A-Za-z0-9_.*<>()\\[\\]-]{2,}/g;
+                const anyWordRe = /\\S+/g;
+                const reportedWraps = new Set();
+
+                for (const table of document.querySelectorAll('table')) {
+                    const tableRect = table.getBoundingClientRect();
+                    if (tableRect.width > viewportWidth + 2 || tableRect.right > viewportWidth + 2 || tableRect.left < -2) {
+                        const headerPreview = Array.from(table.querySelectorAll('th')).map(h => h.textContent.trim()).join(' | ').slice(0, 100);
+                        issues.push({
+                            kind: 'table-column-clipped',
+                            message: `Table exceeds A4 printable width (${Math.round(tableRect.width)}px > ${viewportWidth}px): ${headerPreview}`,
+                        });
+                    }
+
+                    for (const cell of table.querySelectorAll('th, td')) {
+                        const cellRect = cell.getBoundingClientRect();
+                        const cellText = (cell.textContent || '').trim();
+                        if (cell.scrollWidth > cell.clientWidth + 2 || cellRect.right > viewportWidth + 2 || cellRect.left < -2) {
+                            issues.push({
+                                kind: 'table-column-clipped',
+                                message: `Table ${cell.tagName.toLowerCase()} column clipped/overflowed: '${cellText.slice(0, 60)}'`,
+                            });
+                        }
+
+                        // 1. Check <code> elements inside table cells (method names, column names, identifiers)
+                        for (const codeEl of cell.querySelectorAll('code')) {
+                            const codeText = (codeEl.textContent || '').trim();
+                            if (!codeText || /\\s/.test(codeText)) continue;
+                            const range = document.createRange();
+                            range.selectNodeContents(codeEl);
+                            if (countVisualLines(range.getClientRects()) > 1) {
+                                const key = 'code:' + codeText;
+                                if (!reportedWraps.has(key)) {
+                                    reportedWraps.add(key);
+                                    issues.push({
+                                        kind: 'table-identifier-wrapped',
+                                        message: `Method/column identifier wrapped across lines in table cell: '${codeText}'`,
+                                    });
+                                }
+                            }
+                        }
+
+                        // 2. Check plain text nodes inside <th> (column names) and <td> (method/column identifiers)
+                        const isHeader = cell.tagName.toLowerCase() === 'th';
+                        const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+                        let node;
+                        while ((node = walker.nextNode())) {
+                            if (node.parentElement && node.parentElement.closest('code')) continue;
+                            const val = node.nodeValue || '';
+                            const regex = isHeader ? anyWordRe : identTokenRe;
+                            regex.lastIndex = 0;
+                            let match;
+                            while ((match = regex.exec(val)) !== null) {
+                                const token = match[0];
+                                const range = document.createRange();
+                                range.setStart(node, match.index);
+                                range.setEnd(node, match.index + token.length);
+                                if (countVisualLines(range.getClientRects()) > 1) {
+                                    const key = (isHeader ? 'th:' : 'td:') + token;
+                                    if (!reportedWraps.has(key)) {
+                                        reportedWraps.add(key);
+                                        issues.push({
+                                            kind: 'table-identifier-wrapped',
+                                            message: `Table ${isHeader ? 'column name' : 'method/column identifier'} broke across lines: '${token}'`,
+                                        });
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 if (document.documentElement.scrollWidth > document.documentElement.clientWidth + 2) {
                     issues.push({ kind: 'document-overflow', message: 'The generated book is wider than the print viewport.' });
                 }

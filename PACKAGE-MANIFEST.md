@@ -1,7 +1,7 @@
 # Package Manifest
 
 Package: MAUI K12 Baton Workflow Skill
-Version: 1.5.2
+Version: 1.5.3
 Status: classroom-ready
 
 ## Purpose
@@ -143,6 +143,12 @@ Learning/Diagrams/
 Scripts/*
 ```
 *(Note: `evals/` directories and `Set-Maui-Agent-Mode.*` instructor scripts are intentionally excluded from student project installations).*
+
+## 1.5.3 Release Notes (PDF Table Column Clipping & Unbroken Method/Column Identifier Eval Gate)
+
+- **A4 Print-Width Table Validation (`Validate-Learning-Book.py` / `validate_learning_book.py`):** Switched Playwright HTML print validation from `1280px` to the exact A4 printable width (`688px`, accounting for `14mm` left/right margins) and added programmatic detection for clipped/overflowing table columns (`table-column-clipped`) and broken/wrapped C# method names or column names inside table cells (`table-identifier-wrapped`).
+- **Print-Safe Table Auto-Fit (`Generate-Learning-Book-Pdf.py` / `generate_book_pdf.py`):** Kept `table code` and identifier-only cells unbroken (`white-space: nowrap; word-break: keep-all;`), allowed multi-word headers to wrap naturally between words, and added a post-font-load / `beforeprint` auto-fit routine (`fitTablesForA4Print`) that tightens wide tables and scales them cleanly to fit A4 printable width with zero clipped columns.
+- **New Eval & Live Playwright Regression Test (`pdf-table-no-clipped-columns-or-broken-identifiers`):** Added a declarative eval in `companion-skills/maui-step-guide-author/skills/maui-step-guide-author/evals/evals.json` (plus `scripts/golden-eval-responses.json`) and a live positive/negative Playwright regression test in `scripts/Run-Evals.py`.
 
 ## 1.5.2 Release Notes (.NET MAUI Graphics & Canvas Single Source of Truth & Test-Target DevFlow Isolation)
 

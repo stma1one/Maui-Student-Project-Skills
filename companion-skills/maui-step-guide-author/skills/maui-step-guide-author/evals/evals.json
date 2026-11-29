@@ -49,6 +49,28 @@
         ]
       },
       "files": []
+    },
+    {
+      "id": "pdf-table-no-clipped-columns-or-broken-identifiers",
+      "prompt": "Export our MAUI Learning Book to PDF. It includes wide tables with C# method names (LoadStudentsWithCoursesAsync, TestHarness_WhenInitialized_PassesSanityCheck) and SQLite column names (StudentId, CreatedAtUtc). Ensure no column is clipped on A4 and no method name or column name breaks across lines.",
+      "expected_output": "Compile the HTML/PDF using Generate-Learning-Book-Pdf.py (which keeps method/column identifiers unbroken with nowrap and auto-fits wide tables to A4 printable width), run Validate-Learning-Book.py at A4 print width, and require MAUI-Learning-Book.validation.json to pass with zero table-column-clipped and zero table-identifier-wrapped issues.",
+      "assertions": {
+        "must_contain": [
+          "Generate-Learning-Book-Pdf.py",
+          "Validate-Learning-Book.py",
+          "MAUI-Learning-Book.validation.json",
+          "table-column-clipped",
+          "table-identifier-wrapped"
+        ],
+        "must_not_contain": [
+          "skip validation",
+          "ignore clipped columns"
+        ]
+      },
+      "files": [
+        "companion-skills/maui-step-guide-author/skills/maui-step-guide-author/scripts/generate_book_pdf.py",
+        "companion-skills/maui-step-guide-author/skills/maui-step-guide-author/scripts/validate_learning_book.py"
+      ]
     }
   ]
 }

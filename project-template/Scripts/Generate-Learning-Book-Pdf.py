@@ -442,23 +442,35 @@ def generate_html_document(combined_md: str, project_info: dict, learning_dir: P
       unicode-bidi: normal;
     }}
 
-    /* Tables */
+    /* Tables — Print-Safe, No Clipped Columns, No Mid-Identifier Line Breaks */
     table {{
       width: 100%;
+      max-width: 100%;
       border-collapse: collapse;
       margin: 14px 0;
       font-size: 8.5pt;
+      table-layout: auto;
+      break-inside: auto;
+      page-break-inside: auto;
+    }}
+
+    thead {{
+      display: table-header-group;
+    }}
+
+    tr {{
       break-inside: avoid;
       page-break-inside: avoid;
     }}
 
     th, td {{
-      padding: 6px 7px;
+      padding: 5px 6px;
       border: 1px solid var(--border);
       text-align: right;
       vertical-align: middle;
       word-break: normal;
-      overflow-wrap: break-word;
+      overflow-wrap: normal;
+      hyphens: none;
     }}
 
     th {{
@@ -466,18 +478,23 @@ def generate_html_document(combined_md: str, project_info: dict, learning_dir: P
       font-weight: 700;
       color: #0f172a;
       font-size: 8.5pt;
-      white-space: nowrap;
+      white-space: normal;
     }}
 
     tr:nth-child(even) {{
       background: #f8fafc;
     }}
 
-    table code {{
+    table code,
+    th.identifier-cell,
+    td.identifier-cell {{
       font-size: 7.5pt;
-      padding: 1px 3px;
-      word-break: break-word;
-      white-space: normal;
+      padding: 1px 4px;
+      white-space: nowrap;
+      word-break: keep-all;
+      overflow-wrap: normal;
+      direction: ltr;
+      unicode-bidi: isolate;
     }}
 
     /* Callouts / Alerts */
@@ -580,6 +597,59 @@ def generate_html_document(combined_md: str, project_info: dict, learning_dir: P
     {html_body}
   </div>
 
+  <script>
+    (function setupA4TableAutoFit() {{
+      const A4_PRINT_WIDTH = 688; // A4 (210mm) - 2 * 14mm margin = 182mm (~688px at 96 DPI)
+      const identPattern = /^[A-Za-z_][A-Za-z0-9_.*<>()\\[\\],-]*$/;
+
+      function fitTablesForA4Print() {{
+        for (const table of document.querySelectorAll('table')) {{
+          table.style.zoom = '';
+          table.style.fontSize = '';
+
+          for (const cell of table.querySelectorAll('th, td')) {{
+            cell.style.padding = '';
+            const raw = (cell.textContent || '').trim();
+            if (raw && !/\\s/.test(raw) && identPattern.test(raw) && cell.children.length === 0) {{
+              cell.classList.add('identifier-cell');
+            }}
+          }}
+          for (const codeEl of table.querySelectorAll('code')) {{
+            codeEl.style.fontSize = '';
+            codeEl.style.padding = '';
+          }}
+
+          const parentWidth = table.parentElement ? table.parentElement.clientWidth : A4_PRINT_WIDTH;
+          const maxWidth = Math.min(parentWidth || A4_PRINT_WIDTH, A4_PRINT_WIDTH);
+          let measuredWidth = Math.max(table.scrollWidth, Math.ceil(table.getBoundingClientRect().width));
+
+          if (measuredWidth > maxWidth) {{
+            table.style.fontSize = '7.5pt';
+            for (const cell of table.querySelectorAll('th, td')) {{
+              cell.style.padding = '4px 4px';
+            }}
+            for (const codeEl of table.querySelectorAll('code')) {{
+              codeEl.style.fontSize = '6.8pt';
+              codeEl.style.padding = '1px 3px';
+            }}
+            measuredWidth = Math.max(table.scrollWidth, Math.ceil(table.getBoundingClientRect().width));
+          }}
+
+          if (measuredWidth > maxWidth) {{
+            const scale = Math.max(0.45, (maxWidth - 6) / measuredWidth);
+            table.style.zoom = scale.toFixed(3);
+          }}
+        }}
+      }}
+
+      fitTablesForA4Print();
+      if (document.fonts && document.fonts.ready) {{
+        document.fonts.ready.then(fitTablesForA4Print);
+      }}
+      window.addEventListener('load', fitTablesForA4Print);
+      window.addEventListener('beforeprint', fitTablesForA4Print);
+    }})();
+  </script>
 </body>
 </html>"""
 
