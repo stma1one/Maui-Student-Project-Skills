@@ -248,9 +248,9 @@ def validate_package_manifests(repo_root: Path) -> list[str]:
         mtext = manifest_path.read_text(encoding="utf-8")
         if "__pycache__" in mtext or ".pyc" in mtext:
             errors.append("PACKAGE-MANIFEST.md contains forbidden __pycache__ / .pyc entries.")
-        if "Version: 1.5.3" not in mtext:
-            errors.append("PACKAGE-MANIFEST.md must declare 'Version: 1.5.3'.")
-        for rel_ver in ("1.5.3 Release Notes", "1.5.2 Release Notes", "1.5.1 Release Notes", "1.5.0 Release Notes", "1.4.1 Release Notes", "1.4.0 Release Notes", "1.3.0 Release Notes", "1.2.0 Release Notes"):
+        if "Version: 1.5.4" not in mtext:
+            errors.append("PACKAGE-MANIFEST.md must declare 'Version: 1.5.4'.")
+        for rel_ver in ("1.5.4 Release Notes", "1.5.3 Release Notes", "1.5.2 Release Notes", "1.5.1 Release Notes", "1.5.0 Release Notes", "1.4.1 Release Notes", "1.4.0 Release Notes", "1.3.0 Release Notes", "1.2.0 Release Notes"):
             if rel_ver not in mtext:
                 errors.append(f"PACKAGE-MANIFEST.md is missing section '{rel_ver}'.")
         if "Vanilla C# MVVM Policy" not in mtext:
@@ -282,14 +282,14 @@ def validate_package_manifests(repo_root: Path) -> list[str]:
         cff_text = cff_path.read_text(encoding="utf-8")
         if "cff-version: 1.2.0" not in cff_text:
             errors.append("CITATION.cff must declare 'cff-version: 1.2.0'.")
-        if "version: 1.5.3" not in cff_text:
-            errors.append("CITATION.cff must declare 'version: 1.5.3'.")
+        if "version: 1.5.4" not in cff_text:
+            errors.append("CITATION.cff must declare 'version: 1.5.4'.")
 
     readme_path = repo_root / "README.md"
     if readme_path.is_file():
         rtext = readme_path.read_text(encoding="utf-8")
-        if "(v1.5.3)" not in rtext:
-            errors.append("README.md must reference package version '(v1.5.3)'.")
+        if "(v1.5.4)" not in rtext:
+            errors.append("README.md must reference package version '(v1.5.4)'.")
 
     comp_root = repo_root / "companion-skills/maui-step-guide-author"
     comp_manifest_path = comp_root / "PACKAGE-MANIFEST.md"
@@ -300,8 +300,8 @@ def validate_package_manifests(repo_root: Path) -> list[str]:
             if p.is_file() and "__pycache__" not in p.as_posix() and not p.name.endswith(".pyc")
         )
         ctext = comp_manifest_path.read_text(encoding="utf-8")
-        if "Version: 1.5.3" not in ctext:
-            errors.append("companion PACKAGE-MANIFEST.md must declare 'Version: 1.5.3'.")
+        if "Version: 1.5.4" not in ctext:
+            errors.append("companion PACKAGE-MANIFEST.md must declare 'Version: 1.5.4'.")
         c_inv = re.search(r"## Included Files\s*```text\n(?P<block>.*?)```", ctext, re.DOTALL)
         if not c_inv:
             errors.append("companion PACKAGE-MANIFEST.md missing '## Included Files' text block.")
@@ -696,6 +696,51 @@ def validate_install_and_compliance_scripts(repo_root: Path) -> list[str]:
             good_issues = vlb_mod.validate_html(good_html)
             if good_issues:
                 errors.append(f"Generate-Learning-Book-Pdf.py produced table layout issues at A4 width: {good_issues}")
+
+            # 7. Capture-Mockup-Blocks.py auto-viewport sizing + Clipping Guard regression test
+            capture_py = repo_root / "project-template/Scripts/Capture-Mockup-Blocks.py"
+            cap_dir = tmp_path / "capture_eval"
+            cap_dir.mkdir(parents=True, exist_ok=True)
+            wide_rtl_html = cap_dir / "WideFlow.html"
+            wide_rtl_html.write_text(
+                """<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><style>
+                * { box-sizing: border-box; }
+                body { margin: 0; padding: 16px; background: #fff; font-family: sans-serif; }
+                [data-guide-overview] { width: 820px; margin: 0 auto; padding: 16px; background: #f8fafc; }
+                [data-guide-block] { width: 780px; margin: 8px auto; padding: 12px; border: 1px solid #6366f1; }
+                </style></head><body>
+                <main data-guide-overview><section data-guide-block="flow"><h2>תרשים זרימה רחב</h2></section></main>
+                </body></html>""",
+                encoding="utf-8",
+            )
+            auto_out = cap_dir / "auto_out"
+            res_auto = subprocess.run(
+                [sys.executable, str(capture_py), "--mockup", str(wide_rtl_html), "--screen", "WideFlow", "--output-dir", str(auto_out)],
+                capture_output=True,
+                text=True,
+            )
+            if res_auto.returncode != 0:
+                errors.append(f"Capture-Mockup-Blocks.py failed auto-viewport sizing on wide RTL mockup: {res_auto.stdout} {res_auto.stderr}")
+            else:
+                snap_json = auto_out / "WideFlow-snapshots.json"
+                if not snap_json.is_file():
+                    errors.append("Capture-Mockup-Blocks.py did not write WideFlow-snapshots.json.")
+                else:
+                    snap_data = json.loads(snap_json.read_text(encoding="utf-8"))
+                    vp = snap_data.get("viewport", {})
+                    if not isinstance(vp, dict) or int(vp.get("width", 0)) < 884:
+                        errors.append(f"Capture-Mockup-Blocks.py did not auto-expand viewport to scrollWidth + 64px (>= 884): {vp}")
+
+            clip_out = cap_dir / "clip_out"
+            res_clip = subprocess.run(
+                [sys.executable, str(capture_py), "--mockup", str(wide_rtl_html), "--screen", "WideFlow", "--output-dir", str(clip_out), "--viewport-width", "430"],
+                capture_output=True,
+                text=True,
+            )
+            if res_clip.returncode == 0 or "Clipping guard failed" not in (res_clip.stdout + res_clip.stderr):
+                errors.append(f"Capture-Mockup-Blocks.py Clipping Guard did not fail on overflowing RTL mockup: {res_clip.stdout} {res_clip.stderr}")
+            if (clip_out / "WideFlow-overview.png").exists():
+                errors.append("Capture-Mockup-Blocks.py saved a clipped WideFlow-overview.png despite Clipping Guard failure!")
 
     return errors
 

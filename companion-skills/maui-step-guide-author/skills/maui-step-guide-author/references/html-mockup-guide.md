@@ -4,6 +4,25 @@ Use an HTML mockup when an emulator is unavailable and a visual block diagram wi
 
 Save the file as `Learning/Mockups/<ScreenName>.html`. Mark one overview and each teachable block with stable data attributes so the capture tool can work for any screen.
 
+## Choosing the Right Container Width (Mobile Screen vs. Wide Workflow / Architecture Diagram)
+
+Always distinguish explicitly between the two HTML visual-model layouts:
+
+1. **Mobile Screen Mockup (מוקאפ של מסך מובייל — Default for MAUI Pages):**
+   - Set `[data-guide-overview] { width: min(390px, 100%); ... }` so the mockup reflects authentic smartphone proportions.
+   - `Capture-Mockup-Blocks.py` automatically captures `<ScreenName>-overview.png`, each `<ScreenName>-block<N>-*.png`, and the Android 14 smartphone-framed `<ScreenName>-android.png`.
+2. **Wide Workflow / Architecture Diagram (תרשימי Workflow / ארכיטקטורה רחבים):**
+   - For multi-column screen flows, MVVM architecture diagrams, or wide data-flow diagrams that do not belong inside a `390px` phone width, use `width: 100%; max-width: 1000px;` (or another suitable `max-width`) on `[data-guide-overview]`, **or** pass explicit `--viewport-width` (and optionally `--viewport-height`) when invoking `Capture-Mockup-Blocks.py`:
+     ```powershell
+     python .\Scripts\Capture-Mockup-Blocks.py `
+       --mockup .\Learning\Mockups\ArchitectureFlow.html `
+       --screen ArchitectureFlow `
+       --viewport-width 1100
+     ```
+   - Before taking any screenshot, `Capture-Mockup-Blocks.py` automatically resizes the viewport from `[data-guide-overview]`'s `scrollWidth` and `scrollHeight` (plus a `64px` safety margin, unless overridden with `--viewport-width` / `--viewport-height`) and runs a **Clipping Guard** verifying `box.x >= 0` and `box.x + box.width <= viewport.width`. If any block overflows horizontally (especially in `dir="rtl"` layouts), the script fails immediately with a clear error instead of saving a clipped PNG.
+
+## Mobile Screen Mockup Template (`width: min(390px, 100%)`)
+
 ```html
 <!doctype html>
 <html lang="he" dir="rtl">

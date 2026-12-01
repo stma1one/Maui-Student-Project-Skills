@@ -127,6 +127,7 @@ Before presenting a guide or book as complete, verify that:
 - the roadmap reflects the project's current state and the user's agreed end goal;
 - each code block maps to an actual source file and has a reason for its placement;
 - snapshots are present for visual blocks and clearly labelled as HTML models;
+- **the agent visually inspects the generated PNG files (at minimum `<ScreenName>-overview.png` and any wide blocks / workflow diagrams)** before embedding them in guides and compiling the PDF — do **not** rely solely on `MAUI-Learning-Book.validation.json` to catch visual overlap, RTL alignment issues, or subtle cropping;
 - Markdown references resolve and no template placeholder remains in a completed artifact;
 - the book validation report passes; and
 - the parent workflow's build, test, and learning-documentation checks have evidence.

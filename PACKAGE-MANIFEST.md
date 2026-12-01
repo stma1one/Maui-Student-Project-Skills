@@ -1,7 +1,7 @@
 # Package Manifest
 
 Package: MAUI K12 Baton Workflow Skill
-Version: 1.5.3
+Version: 1.5.4
 Status: classroom-ready
 
 ## Purpose
@@ -143,6 +143,12 @@ Learning/Diagrams/
 Scripts/*
 ```
 *(Note: `evals/` directories and `Set-Maui-Agent-Mode.*` instructor scripts are intentionally excluded from student project installations).*
+
+## 1.5.4 Release Notes (Mockup Auto-Viewport Sizing, Clipping Guard & Visual PNG Inspection Quality Bar)
+
+- **Auto-Viewport Sizing & Clipping Guard (`Capture-Mockup-Blocks.py` / `capture_mockup_blocks.py`):** Automatically resizes the Playwright viewport before capturing based on `[data-guide-overview]` `scrollWidth` and `scrollHeight` (+ `64px` safety margin), adds optional `--viewport-width` / `--viewport-height` overrides, and runs a strict Clipping Guard (`box.x >= 0` and `box.x + box.width <= viewport.width`) before every `screenshot()` so overflowing RTL or wide diagrams fail fast instead of saving clipped PNGs.
+- **Mobile vs. Wide Diagram Layout Guidance (`references/html-mockup-guide.md`):** Explicitly distinguishes between mobile screen mockups (`width: min(390px, 100%)`) and wide workflow/architecture diagrams (`max-width` or `--viewport-width`).
+- **Mandatory Visual PNG Inspection (`maui-step-guide-author/SKILL.md`):** Updated `Quality Bar` to explicitly require visual inspection of generated PNG files (at minimum `-overview.png` and wide blocks) before embedding and compiling the PDF, rather than relying solely on `MAUI-Learning-Book.validation.json`.
 
 ## 1.5.3 Release Notes (PDF Table Column Clipping & Unbroken Method/Column Identifier Eval Gate)
 
