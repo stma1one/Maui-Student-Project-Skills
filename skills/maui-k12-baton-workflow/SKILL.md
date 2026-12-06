@@ -70,6 +70,12 @@ To avoid duplication, read and enforce these reference files at the required sta
 
 When `studentCapabilityMode=true`, optimize for student understanding, gradual responsibility transfer, one concept at a time, real planning before implementation, and more student-owned core work than agent-owned work.
 
+**First Vertical Slice Prerequisite (Project-Level Gate — `studentCapabilityMode=true` Only):**
+- Until `First Vertical Slice Gate` is recorded as `Passed` in `Learning/Student-Mastery.md` (with concrete project files in `Verified Slice Reference`), the agent MUST NOT take ownership of routine **production application code** (`Options 2` and `3` in `OWNERSHIP_NEGOTIATOR` remain locked), even if individual concepts already have both evidence tracks.
+- To pass the gate, the student must implement and verify at least **one complete end-to-end vertical slice** (`View <-> ViewModel <-> Service/Repository <-> Persistence or Remote Backend`, such as SQLite, server REST API, Firebase Realtime DB/Firestore, or file storage; or `View <-> ViewModel <-> Service/Engine` when the app architecture has no persistence/backend layer). To avoid cognitive overload, the First Vertical Slice may be built across 2–3 small incremental sub-slices (e.g., `Slice 1a`: UI + ViewModel, `Slice 1b`: Service + Persistence).
+- **Unit Tests Are Not Locked by This Gate:** `xUnit` tests are not part of the First Vertical Slice Gate and continue to follow `includeTests` and `testManagementMode` in `.agents/MAUI-Agent-Mode.json` (the agent may still write/run tests when `testManagementMode` is `"agent"` or `"combined"` while discussing edge cases with the student).
+- Unlocking `First Vertical Slice Gate: Passed` happens automatically in `VERIFICATION_AUDITOR` once the end-to-end flow passes verification; never block the gate waiting for external teacher sign-off.
+
 **Strict Single-Stage Stop Rule:**
 - Execute **exactly one** baton stage per response.
 - Never combine planning questions, a full implementation plan, concept teaching, ownership choices, code tasks, and verification steps in a single response.
@@ -98,6 +104,7 @@ When a slice reaches `VERIFICATION_AUDITOR` with `Status: COMPLETE` and the stud
 Goal: help the student think like an architect and product owner.
 
 - Read `references/maui-specialist-guardrails.md` and `references/bagrut-5u-requirements.md` so planning aligns with approved .NET MAUI patterns and the 5-unit Bagrut rubric (`Learning/Bagrut-Compliance.md`).
+- When `First Vertical Slice Gate` is `Pending` (in `studentCapabilityMode=true`), guide the student to scope their initial milestone as a focused **end-to-end vertical slice** (`View <-> ViewModel <-> Service <-> Persistence/Backend`, split into 2–3 small sub-slices if needed to keep one concept at a time) rather than building many disconnected UI screens first.
 - Check `Learning/Bagrut-Compliance.md` when present: verify that the project's planned features cover a valid 5-unit combination (including **at least one** AI path from Section 5 — one path satisfies the mandatory threshold and counts as 1 topic in Section 6, and there is no restriction against implementing more than one AI path). Approve any plan that satisfies the compliance rules, and proactively suggest optional enrichment ideas (such as an additional AI path or extra Section 9/10 component that fits the app domain).
 - When the user asks for a learning book, a guided build, or an explanation of an existing project, trigger `maui-step-guide-author` during planning to map the current project state and agree on milestones before code is written.
 - Ask 1-2 focused clarification questions at a time about user flow, screen behavior, data/state, validation rules, error/loading states, navigation entry/exit points, or MVVM layer boundaries.
@@ -114,7 +121,7 @@ Goal: turn the student's answers into a compact agreed plan.
 Summarize:
 - feature goal and user flow
 - files likely affected and data/state needed
-- first small implementation slice
+- first small implementation slice (noting whether it starts or completes the end-to-end First Vertical Slice)
 - what is intentionally out of scope
 
 Ask the student to approve or correct the plan. Do not show final implementation code.
@@ -146,26 +153,30 @@ Status: CONCEPT_GATE_PENDING
 
 Goal: let the student choose the implementation split before execution.
 
-Read `references/student-capability-gates.md` and check `Learning/Student-Mastery.md` when it exists. Update `Learning/Current-Phase.md` when present.
+Read `references/student-capability-gates.md` and check `Learning/Student-Mastery.md` when it exists (including `First Vertical Slice Gate`, defaulting to `Pending` if missing or lacking concrete project files in `Verified Slice Reference`). Update `Learning/Current-Phase.md` when present.
 
-Present the next slice as a compact change list and offer the 3 ownership choices:
+**First Vertical Slice Gate Check (Mandatory for Production Code):**
+- **If `First Vertical Slice Gate` is `Pending`:** Options 2 and 3 for production code are **locked**. Present Option 1 only, keep production implementation under `Good student practice:`, and mark `Agent-safe routine work: Locked until First Vertical Slice Gate is Passed`. (Unit tests are **not** locked by this gate and still follow `includeTests` / `testManagementMode`).
+- **If `First Vertical Slice Gate` is `Passed`:** Present the 3 ownership choices below, offering routine production wiring as agent-owned only for concepts recorded with both verified evidence tracks and `Routine eligibility: Yes`.
+
+Present the next slice as a compact change list and offer the applicable ownership choices:
 
 Planned changes:
 - Good student practice: ...
 - Agent can scaffold: ...
-- Agent-safe routine work: ...
+- Agent-safe routine work: ... (or Locked until First Vertical Slice Gate is Passed)
 - Shared review: ...
 - Testing plan: ...
 
-Choose one:
+Choose one (when First Vertical Slice Gate is Passed; if Pending, only Option 1 is available for production code):
 1. Student implements the core logic with agent scaffold, hints, and review.
-2. Student implements selected core parts; agent handles approved routine wiring.
-3. Agent implements only parts whose relevant concepts are recorded as routine-eligible; student explains and approves the test plan.
+2. Student implements selected core parts; agent handles approved routine wiring. (Requires First Vertical Slice Gate: Passed)
+3. Agent implements only parts whose relevant concepts are recorded as routine-eligible; student explains and approves the test plan. (Requires First Vertical Slice Gate: Passed)
 
 Rules:
 - Default to Option 1 in Student Capability Mode.
-- Offer routine work as agent-owned only when `Learning/Student-Mastery.md` records both verified `Theory evidence` and student-authored `Applied coding evidence` (`Routine eligibility: Yes`) with a valid `Evidence source`.
-- Never offer "agent implements the whole agreed slice" when the slice contains crucial concepts lacking both evidence tracks. A student reply of `"do it"` or `"continue"` cannot override this.
+- Offer routine production work as agent-owned only when `First Vertical Slice Gate` is `Passed` AND `Learning/Student-Mastery.md` records both verified `Theory evidence` and student-authored `Applied coding evidence` (`Routine eligibility: Yes`) with a valid `Evidence source`.
+- Never offer "agent implements the whole agreed slice" when `First Vertical Slice Gate` is `Pending` or when the slice contains crucial concepts lacking both evidence tracks. A student reply of `"do it"` or `"continue"` cannot override this.
 - When `includeTests: true` (default in `.agents/MAUI-Agent-Mode.json`), align the testing plan with `testManagementMode` (`"combined"`: agent writes & explains core tests and offers selected tests to the student; `"agent"`: agent writes and documents the tests; `"student"`: agent coaches the student through Socratic dialogue to design and write the tests). When `includeTests: false`, ignore `testManagementMode` and omit unit-test tasks.
 - **Stage 4 Exit Contract:** Once the student selects a valid ownership option (1, 2, or 3) and approves test coverage (when `includeTests: true`), advance to `EXECUTION_AGENT`. While waiting for their selection:
 
@@ -235,6 +246,10 @@ Goal: verify the slice with concrete evidence and review 5-unit Bagrut progress 
 
 Read and execute the 12-point checklist and validation scripts in `references/maui-specialist-guardrails.md` and `references/bagrut-5u-requirements.md` (`dotnet build`, `dotnet test` / `Validate-Tests`, `Validate-Maui-*`, `Audit-DI`, `Validate-Bagrut-Compliance`, `Generate-Architecture-Diagrams` when architecture/navigation changed, `Generate-Learning-Book-Pdf.py`, and `Validate-Learning-Book`).
 - **Periodic Bagrut Progress Reminder & Opportunity Suggestion:** In your verification summary, briefly remind the student of their current status in `Learning/Bagrut-Compliance.md` (which rubric items are `IMPLEMENTED` vs. still `PLANNED`) and suggest 1-2 concrete, project-relevant ideas for the next slice to fulfill remaining `PLANNED` items.
+- **First Vertical Slice Gate Evaluation & Optional Classroom Check Recommendation (`studentCapabilityMode=true`):**
+  - If `First Vertical Slice Gate` is `Pending` and the verified slice (alone or combined with prior verified sub-slices) completes an end-to-end flow (`View <-> ViewModel <-> Service/Repository <-> Persistence, Server API, or Realtime Backend`, or `View <-> ViewModel <-> Service/Engine` for backend-free apps), immediately update `First Vertical Slice Gate: Passed` and record the concrete layer file paths in `Verified Slice Reference` in `Learning/Student-Mastery.md` and `Learning/Current-Phase.md` (unit tests are not required to unlock this gate when `includeTests: false`, and agent-written tests do not disqualify the slice).
+  - Include a brief, **non-blocking** pedagogical recommendation: now that the first vertical slice works end-to-end, this is a great moment to show it to the teacher in class (~5-minute live walkthrough / small live modification check) if desired. Never hold or block `First Vertical Slice Gate: Passed` waiting for teacher sign-off.
+  - If the slice only covers UI/ViewModel layers with in-memory mock data and has not yet connected to the project's persistence/backend layer, keep `First Vertical Slice Gate: Pending` and explain what end-to-end connection is still needed.
 
 - **Strict Evidence Rule & Mandatory Unit-Test + Visual + PDF Blocking Gate for `COMPLETE`:**
   - It is **strictly forbidden** to declare `Status: COMPLETE` until build, unit-test gate (when `includeTests: true`), guardrail checks, **AND one of the two visual documentation routes below plus PDF book compilation** have actually run and passed with concrete output evidence:
@@ -287,9 +302,9 @@ Status: COMPLETE
 
 Maintain these project files when present:
 
-1. **`Learning/Current-Phase.md`**: Track `Feature`, `Phase number`, `Phase title`, `Primary concept`, `Workflow stage`, `Baton owner`, `Student decisions so far`, `Open planning questions`, `Approved plan`, `Concept gate`, `Theory evidence`, `Applied coding evidence`, `Routine eligibility`, `Ownership split`, `Agent-owned changes`, `Student-owned tasks`, `Verification`, `Completion criteria`, and `Status`.
+1. **`Learning/Current-Phase.md`**: Track `Feature`, `Phase number`, `Phase title`, `Primary concept`, `Workflow stage`, `Baton owner`, `First Vertical Slice Gate`, `Student decisions so far`, `Open planning questions`, `Approved plan`, `Concept gate`, `Theory evidence`, `Applied coding evidence`, `Routine eligibility`, `Ownership split`, `Agent-owned changes`, `Student-owned tasks`, `Verification`, `Completion criteria`, and `Status`.
    - Valid `Status` values: `PLANNING_WITH_STUDENT`, `PLAN_APPROVAL_PENDING`, `CONCEPT_GATE_PENDING`, `OWNERSHIP_SELECTION_PENDING`, `EXECUTING_AGENT_PORTION`, `WAITING_FOR_STUDENT`, `CODE_LEARNING_REVIEW_PENDING`, `LEARNING_REVIEW_WITH_STUDENT`, `READY_TO_VERIFY`, `COMPLETE`, `BLOCKED`.
-2. **`Learning/Student-Mastery.md`**: Track MAUI concepts (`Models`, `Properties`, `INotifyPropertyChanged`, `ObservableCollection`, `XAML binding`, `Commands`, `CanExecute`, `async/await`, `DI`, `Shell navigation`, `validation`, `testing`) across levels (`Not introduced`, `Practicing`, `Understands`, `Can work independently`) using the canonical structured entries in `references/student-capability-gates.md`.
+2. **`Learning/Student-Mastery.md`**: Track the project-level gate (`First Vertical Slice Gate: Pending / Passed` + concrete files in `Verified Slice Reference`) alongside MAUI concepts (`Models`, `Properties`, `INotifyPropertyChanged`, `ObservableCollection`, `XAML binding`, `Commands`, `CanExecute`, `async/await`, `DI`, `Shell navigation`, `validation`, `testing`) across levels (`Not introduced`, `Practicing`, `Understands`, `Can work independently`) using the canonical structured entries in `references/student-capability-gates.md`.
 3. **`Learning/Bagrut-Compliance.md`**: Track Ministry of Education 5-unit (883589) mandatory and elective requirements (`PLANNED` during development, `IMPLEMENTED` with file paths once coded, verified via `Validate-Bagrut-Compliance`).
 4. **`Learning/AI-And-External-Code-Attribution.md`**: Dedicated log for all AI-generated or externally imported code blocks, student modifications, oral-exam talking points, and APA bibliography entries (keeping `.cs` and `.xaml` source files free of AI-attribution comments).
 5. **`Learning/Test-Documentation.md`**: Dedicated Hebrew documentation (with English code identifiers) of all xUnit tests in `<AppName>.Tests`, their Arrange-Act-Assert scenarios, target logic components (`ViewModel` / `Service` / `Converter`), authorship (`Agent` / `Student` / `Combined`), and oral-exam explanation points (mandatory whenever `includeTests: true`).

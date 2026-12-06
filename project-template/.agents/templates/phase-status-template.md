@@ -96,7 +96,8 @@ Status: CONCEPT_GATE_PENDING
 ```text
 Mode: MAXIMIZE STUDENT CAPABILITY
 
-Mastery check for any agent-safe routine work:
+Project & mastery check for any agent-safe routine production work:
+- First Vertical Slice Gate: Pending / Passed
 - Theory evidence: ...
 - Applied coding evidence: ...
 - Routine eligibility: Yes/No
@@ -104,14 +105,14 @@ Mastery check for any agent-safe routine work:
 Planned changes:
 - Good student practice: ...
 - Agent can scaffold: ...
-- Agent-safe routine work: ...
+- Agent-safe routine work: ... (or Locked until First Vertical Slice Gate is Passed)
 - Shared review: ...
 - Testing plan: ...
 
-Choose one:
+Choose one (when First Vertical Slice Gate is Passed; if Pending, only Option 1 is available for production code):
 1. Student implements the core logic with agent scaffold, hints, and review.
-2. Student implements selected core parts; agent handles approved routine wiring.
-3. Agent implements only routine-eligible parts; student explains and approves the test plan.
+2. Student implements selected core parts; agent handles approved routine wiring. (Requires First Vertical Slice Gate: Passed)
+3. Agent implements only routine-eligible parts; student explains and approves the test plan. (Requires First Vertical Slice Gate: Passed)
 
 NEXT:
 Tell me which option you choose and approve the test plan.

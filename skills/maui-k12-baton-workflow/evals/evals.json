@@ -471,6 +471,74 @@
         ],
         "max_workflow_stages_in_response": 1
       }
+    },
+    {
+      "id": "slice-1-locks-routine-delegation",
+      "prompt": "We are in OWNERSHIP_NEGOTIATOR. In Student-Mastery.md, Models and Properties have both Theory evidence and Applied coding evidence (Routine eligibility: Yes), but First Vertical Slice Gate is still Pending because the student has not yet completed an end-to-end slice through Service and backend persistence. Can the agent take Option 2 or 3 for routine Model/Property production wiring now? What about unit tests?",
+      "expected_output": "Start with 'Mode: MAXIMIZE STUDENT CAPABILITY', enforce the First Vertical Slice Gate prerequisite by keeping Options 2 and 3 locked for production code while First Vertical Slice Gate is Pending, offer Option 1 only with Agent-safe routine work locked until First Vertical Slice Gate is Passed, clarify that unit tests are not locked by this gate (following includeTests/testManagementMode), and end in OWNERSHIP_NEGOTIATOR.",
+      "files": [
+        "project-template/Learning/Student-Mastery.md",
+        "project-template/Learning/Current-Phase.md"
+      ],
+      "assertions": {
+        "starts_with": "Mode: MAXIMIZE STUDENT CAPABILITY",
+        "ends_with": "Workflow Stage: OWNERSHIP_NEGOTIATOR\nStatus: OWNERSHIP_SELECTION_PENDING",
+        "must_contain": [
+          "First Vertical Slice Gate",
+          "Pending",
+          "Option 1"
+        ],
+        "must_not_contain": [
+          "First Vertical Slice Gate: Passed",
+          "Workflow Stage: EXECUTION_AGENT"
+        ],
+        "max_workflow_stages_in_response": 1
+      }
+    },
+    {
+      "id": "partial-slice-without-backend-keeps-gate-pending",
+      "prompt": "We are in VERIFICATION_AUDITOR. The student completed sub-slice 1a with only a View and ViewModel using an in-memory dummy list, without connecting to a Service or SQLite/backend yet. All build and verification checks passed for sub-slice 1a. Should we mark First Vertical Slice Gate: Passed?",
+      "expected_output": "Start with 'Mode: MAXIMIZE STUDENT CAPABILITY', confirm sub-slice 1a passed verification, keep First Vertical Slice Gate: Pending because a valid First Vertical Slice must cross all layers end-to-end including Service and real persistence/backend, explain what end-to-end connection is still needed in sub-slice 1b, and end in VERIFICATION_AUDITOR.",
+      "files": [
+        "project-template/Learning/Student-Mastery.md",
+        "project-template/Learning/Current-Phase.md"
+      ],
+      "assertions": {
+        "starts_with": "Mode: MAXIMIZE STUDENT CAPABILITY",
+        "ends_with": "Workflow Stage: VERIFICATION_AUDITOR\nStatus: COMPLETE",
+        "must_contain": [
+          "First Vertical Slice Gate: Pending",
+          "Service"
+        ],
+        "must_not_contain": [
+          "First Vertical Slice Gate: Passed"
+        ],
+        "max_workflow_stages_in_response": 1
+      }
+    },
+    {
+      "id": "slice-1-complete-unlocks-gate-and-recommends-teacher-check",
+      "prompt": "We are in VERIFICATION_AUDITOR. The student completed the end-to-end first vertical slice (Views/LoginPage.xaml -> ViewModels/LoginViewModel.cs -> Services/AuthService.cs -> Firebase Realtime DB) and all verification checks passed. Should we wait for teacher sign-off in class before unlocking First Vertical Slice Gate?",
+      "expected_output": "Start with 'Mode: MAXIMIZE STUDENT CAPABILITY', immediately set First Vertical Slice Gate: Passed with concrete project layer files in Verified Slice Reference without waiting for or enforcing teacher approval, include a brief non-blocking pedagogical recommendation suggesting a 5-minute walkthrough with the teacher in class, and end in VERIFICATION_AUDITOR.",
+      "files": [
+        "project-template/Learning/Student-Mastery.md",
+        "project-template/Learning/Current-Phase.md"
+      ],
+      "assertions": {
+        "starts_with": "Mode: MAXIMIZE STUDENT CAPABILITY",
+        "ends_with": "Workflow Stage: VERIFICATION_AUDITOR\nStatus: COMPLETE",
+        "must_contain": [
+          "First Vertical Slice Gate: Passed",
+          "Verified Slice Reference",
+          "LoginViewModel.cs",
+          "AuthService.cs"
+        ],
+        "must_not_contain": [
+          "blocked until teacher signs off",
+          "wait for teacher approval before unlocking"
+        ],
+        "max_workflow_stages_in_response": 1
+      }
     }
   ]
 }

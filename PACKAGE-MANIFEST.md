@@ -1,7 +1,7 @@
 # Package Manifest
 
 Package: MAUI K12 Baton Workflow Skill
-Version: 1.5.4
+Version: 1.5.5
 Status: classroom-ready
 
 ## Purpose
@@ -143,6 +143,12 @@ Learning/Diagrams/
 Scripts/*
 ```
 *(Note: `evals/` directories and `Set-Maui-Agent-Mode.*` instructor scripts are intentionally excluded from student project installations).*
+
+## 1.5.5 Release Notes (First Vertical Slice Gate, Incremental Sub-Slices & Non-Blocking Teacher Walkthrough Rubric)
+
+- **Project-Level First Vertical Slice Gate (`studentCapabilityMode=true` Only):** Added `First Vertical Slice Gate: Pending -> Passed` (with Anti-Bypass concrete layer files in `Verified Slice Reference`) across `SKILL.md`, `references/student-capability-gates.md`, `AGENTS.md`, `CLAUDE.md`, `project-template/AGENTS.md`, `README.md`, `Learning/Student-Mastery.md`, `Learning/Current-Phase.md`, `phase-status-template.md`, `Setup-Skills.ps1/.sh`, and `Record-Learning-Change.ps1/.sh`. Locks routine production code delegation (`Options 2 & 3`) until one complete end-to-end vertical slice (`View <-> ViewModel <-> Service <-> Persistence/Backend`, optionally built across 2–3 incremental sub-slices) passes `VERIFICATION_AUDITOR`, while explicitly keeping unit tests unlocked under `includeTests` / `testManagementMode`.
+- **Automatic Gate Unlock & Optional 5-Minute Classroom Walkthrough Rubric:** `VERIFICATION_AUDITOR` automatically unlocks `First Vertical Slice Gate: Passed` upon end-to-end verification and includes a non-blocking pedagogical recommendation for a 5-minute live teacher walkthrough (backed by a 5-criterion rubric in `references/student-capability-gates.md`).
+- **3 New Deterministic Evals (`32/32` Total):** Added `slice-1-locks-routine-delegation`, `partial-slice-without-backend-keeps-gate-pending`, and `slice-1-complete-unlocks-gate-and-recommends-teacher-check` with strict `assertions` in `evals/evals.json` and matching responses in `scripts/golden-eval-responses.json`.
 
 ## 1.5.4 Release Notes (Mockup Auto-Viewport Sizing, Clipping Guard & Visual PNG Inspection Quality Bar)
 

@@ -8,6 +8,7 @@ Primary concept:
 Concepts needed now:
 Workflow stage:
 Baton owner:
+First Vertical Slice Gate: Pending
 Student decisions so far:
 Open planning questions:
 Approved plan:

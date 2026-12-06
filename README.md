@@ -1,6 +1,6 @@
 # MAUI K12 Baton Workflow Skill
 
-Portable agent-skill package (v1.5.4) for teaching high-school students to build .NET MAUI projects through staged planning, concept gates, ownership negotiation, implementation, verification, and learning documentation.
+Portable agent-skill package (v1.5.5) for teaching high-school students to build .NET MAUI projects through staged planning, concept gates, ownership negotiation, implementation, verification, and learning documentation.
 
 The package is designed for:
 - Antigravity project agents that read `AGENTS.md` and `.agents/skills`
@@ -26,7 +26,9 @@ PLANNING_COACH
 
 The student receives one cognitive step at a time.
 
-The workflow treats theory and coding ability as separate evidence. Explaining a concept authorizes guided practice; only verified student-authored coding evidence plus theory evidence makes that concept routine-eligible for agent-owned repetition.
+The workflow uses a **Two-Phase Progression** in Student Capability Mode (`studentCapabilityMode=true`) and treats theory and coding ability as separate evidence:
+- **Phase A (First Vertical Slice Prerequisite):** The student builds and verifies one complete end-to-end vertical slice (`View <-> ViewModel <-> Service <-> Persistence, Server API, or Realtime Backend`, split into 2–3 small incremental sub-slices if helpful) with full production code ownership (`Option 1` only; unit tests are not locked by this gate and follow `includeTests` / `testManagementMode`). Upon passing `VERIFICATION_AUDITOR` across all layers, `First Vertical Slice Gate` unlocks automatically (with concrete layer files recorded in `Verified Slice Reference` and an optional, non-blocking recommendation for a 5-minute live walkthrough with the teacher in class).
+- **Phase B (Controlled Routine Delegation):** Once `First Vertical Slice Gate` is `Passed`, explaining a concept authorizes guided practice, and verified student-authored coding evidence plus theory evidence makes that concept routine-eligible for agent-owned repetition (`Options 2 & 3`).
 
 ## Package Layout
 

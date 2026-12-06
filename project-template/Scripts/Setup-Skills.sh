@@ -72,6 +72,7 @@ Primary concept:
 Concepts needed now:
 Workflow stage:
 Baton owner:
+First Vertical Slice Gate: Pending
 Student decisions so far:
 Open planning questions:
 Approved plan:
@@ -104,6 +105,14 @@ Rules:
 - `Applied coding evidence`: the student independently authors or materially modifies a meaningful code block, then explains and verifies it in `CODE_LEARNING_REVIEWER`. Agent-generated code, copied code, approval, or explaining agent-written code never count.
 - `Evidence source`: must name the actual student-authored file/method or checkpoint in this project. If `Evidence source` is `None` or unverifiable, `Routine eligibility` must be `No`.
 - Only mark `Level: Can work independently` and `Routine eligibility: Yes` after both evidence tracks are recorded for the same concept.
+- Keep `Options 2 & 3` (agent-owned routine production code) locked until `First Vertical Slice Gate` is `Passed` with concrete end-to-end project files in `Verified Slice Reference`. (Unit tests are not locked by this gate and follow `includeTests` / `testManagementMode`).
+
+## Project Gate Status
+
+```text
+First Vertical Slice Gate: Pending
+Verified Slice Reference: None (Requires concrete files across 1 verified end-to-end slice: View -> ViewModel -> Service -> Persistence/Server/Realtime Backend)
+```
 
 ## Concept Records
 
