@@ -341,7 +341,7 @@ def validate_html(html_path: Path) -> list[dict[str, object]]:
                 }
 
                 // Clickable links check: catch bare unlinked URLs in prose/tables outside <a>, <code>, <pre>, <script>, <style>
-                const bareUrlRe = /https?:\/\/[^\s<>"']+/g;
+                const bareUrlRe = /https?:\\/\\/[^\\s<>"']+/g;
                 const reportedBareUrls = new Set();
                 if (document.body) {
                     const textWalker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -372,8 +372,8 @@ def validate_html(html_path: Path) -> list[dict[str, object]]:
                         issues.push({ kind: 'invalid-link', message: `Empty or placeholder anchor href: '${href}'` });
                         continue;
                     }
-                    if (/^https?:\/\//i.test(href)) {
-                        if (/\s/.test(href) || (href.endsWith(')') && !href.includes('('))) {
+                    if (/^https?:\\/\\//i.test(href)) {
+                        if (/\\s/.test(href) || (href.endsWith(')') && !href.includes('('))) {
                             issues.push({ kind: 'invalid-link', message: `Malformed external URL in <a href>: '${href}'` });
                             continue;
                         }
