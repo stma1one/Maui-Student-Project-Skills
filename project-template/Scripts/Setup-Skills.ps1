@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string]$Root = (Split-Path -Parent $PSScriptRoot),
     [switch]$Upgrade,
     [Alias("NoDevFlow")]
@@ -345,7 +345,7 @@ Submission Date (תאריך הגשה): [TBD]
 | `DOC-5` | מדריך למשתמש (התקנה, אמולטורים, אופן הפעלה, הודעות Alert ואילוצים) | `PLANNED` | `Learning/MAUI-Learning-Book.md` |
 | `DOC-6` | סיכום אישי / רפלקציה (חצי עמוד עד עמוד לפי 7 נקודות המחוון) | `PLANNED` | `Learning/MAUI-Learning-Book.md` |
 | `DOC-7` | ביבליוגרפיה בפורמט APA + טבלת שקיפות קוד AI ומקורות חיצוניים | `PLANNED` | `Learning/AI-And-External-Code-Attribution.md` |
-| `DOC-8` | נספחים (תדפיס טקסט מסודר של קוד המחלקות עם הערות תיעוד, ללא צילומי מסך של קוד) | `PLANNED` | `Learning/MAUI-Learning-Book.pdf` |
+| `DOC-8` | נספחים (תדפיס טקסט מסודר של קוד המחלקות עם הערות תיעוד, ללא צילומי מסך של קוד) | `PLANNED` | `Docs/MAUI-Learning-Book.pdf` |
 '@
 
 Write-FileIfMissing (Join-Path $Root "Learning\AI-And-External-Code-Attribution.md") @'

@@ -248,9 +248,9 @@ def validate_package_manifests(repo_root: Path) -> list[str]:
         mtext = manifest_path.read_text(encoding="utf-8")
         if "__pycache__" in mtext or ".pyc" in mtext:
             errors.append("PACKAGE-MANIFEST.md contains forbidden __pycache__ / .pyc entries.")
-        if "Version: 1.5.8" not in mtext:
-            errors.append("PACKAGE-MANIFEST.md must declare 'Version: 1.5.8'.")
-        for rel_ver in ("1.5.8 Release Notes", "1.5.7 Release Notes", "1.5.6 Release Notes", "1.5.5 Release Notes", "1.5.4 Release Notes", "1.5.3 Release Notes", "1.5.2 Release Notes", "1.5.1 Release Notes", "1.5.0 Release Notes", "1.4.1 Release Notes", "1.4.0 Release Notes", "1.3.0 Release Notes", "1.2.0 Release Notes"):
+        if "Version: 1.5.9" not in mtext:
+            errors.append("PACKAGE-MANIFEST.md must declare 'Version: 1.5.9'.")
+        for rel_ver in ("1.5.9 Release Notes", "1.5.8 Release Notes", "1.5.7 Release Notes", "1.5.6 Release Notes", "1.5.5 Release Notes", "1.5.4 Release Notes", "1.5.3 Release Notes", "1.5.2 Release Notes", "1.5.1 Release Notes", "1.5.0 Release Notes", "1.4.1 Release Notes", "1.4.0 Release Notes", "1.3.0 Release Notes", "1.2.0 Release Notes"):
             if rel_ver not in mtext:
                 errors.append(f"PACKAGE-MANIFEST.md is missing section '{rel_ver}'.")
         if "Vanilla C# MVVM Policy" not in mtext:
@@ -282,14 +282,14 @@ def validate_package_manifests(repo_root: Path) -> list[str]:
         cff_text = cff_path.read_text(encoding="utf-8")
         if "cff-version: 1.2.0" not in cff_text:
             errors.append("CITATION.cff must declare 'cff-version: 1.2.0'.")
-        if "version: 1.5.8" not in cff_text:
-            errors.append("CITATION.cff must declare 'version: 1.5.8'.")
+        if "version: 1.5.9" not in cff_text:
+            errors.append("CITATION.cff must declare 'version: 1.5.9'.")
 
     readme_path = repo_root / "README.md"
     if readme_path.is_file():
         rtext = readme_path.read_text(encoding="utf-8")
-        if "(v1.5.8)" not in rtext:
-            errors.append("README.md must reference package version '(v1.5.8)'.")
+        if "(v1.5.9)" not in rtext:
+            errors.append("README.md must reference package version '(v1.5.9)'.")
 
     comp_root = repo_root / "companion-skills/maui-step-guide-author"
     comp_manifest_path = comp_root / "PACKAGE-MANIFEST.md"
@@ -300,8 +300,8 @@ def validate_package_manifests(repo_root: Path) -> list[str]:
             if p.is_file() and "__pycache__" not in p.as_posix() and not p.name.endswith(".pyc")
         )
         ctext = comp_manifest_path.read_text(encoding="utf-8")
-        if "Version: 1.5.8" not in ctext:
-            errors.append("companion PACKAGE-MANIFEST.md must declare 'Version: 1.5.8'.")
+        if "Version: 1.5.9" not in ctext:
+            errors.append("companion PACKAGE-MANIFEST.md must declare 'Version: 1.5.9'.")
         c_inv = re.search(r"## Included Files\s*```text\n(?P<block>.*?)```", ctext, re.DOTALL)
         if not c_inv:
             errors.append("companion PACKAGE-MANIFEST.md missing '## Included Files' text block.")
@@ -859,6 +859,28 @@ def validate_install_and_compliance_scripts(repo_root: Path) -> list[str]:
             good_ul_issues = vlb_mod.validate_html(good_ul_html)
             if good_ul_issues:
                 errors.append(f"Generate-Learning-Book-Pdf.py failed UML/ERD single-page or link validation: {good_ul_issues}")
+
+            # 12. Mermaid visual PNG rendering (no raw Mermaid in PDF) + Docs/MAUI-Learning-Book.pdf default output check
+            mmd_eval_dir = tmp_path / "mermaid_pdf_eval"
+            mmd_eval_dir.mkdir(parents=True, exist_ok=True)
+            bad_mmd_html = mmd_eval_dir / "bad_mermaid.html"
+            bad_mmd_html.write_text(
+                '<!doctype html><html><body><div class="code-block"><div class="code-lang">MERMAID</div><pre>classDiagram\n  class Habit</pre></div></body></html>',
+                encoding="utf-8",
+            )
+            bad_mmd_issues = vlb_mod.validate_html(bad_mmd_html)
+            if "raw-mermaid-in-pdf" not in {str(i.get("kind")) for i in bad_mmd_issues}:
+                errors.append(f"Validate-Learning-Book.py did not catch raw Mermaid code block in PDF HTML: {bad_mmd_issues}")
+
+            good_mmd_md = "# תרשים מחלקות\n\n```mermaid\nclassDiagram\n  class TaskItem {\n    +int Id\n    +string Title\n  }\n```\n"
+            good_mmd_html_str = gen_mod.generate_html_document(good_mmd_md, {"app_name": "MermaidApp"}, mmd_eval_dir, [])
+            if "data:image/png;base64," not in good_mmd_html_str or "classDiagram" in good_mmd_html_str:
+                errors.append("Generate-Learning-Book-Pdf.py did not convert Mermaid block into an embedded visual PNG image without raw Mermaid text!")
+            good_mmd_html = mmd_eval_dir / "good_mermaid.html"
+            good_mmd_html.write_text(good_mmd_html_str, encoding="utf-8")
+            good_mmd_issues = vlb_mod.validate_html(good_mmd_html)
+            if good_mmd_issues:
+                errors.append(f"Generated Mermaid PNG HTML failed Validate-Learning-Book.py: {good_mmd_issues}")
 
     return errors
 

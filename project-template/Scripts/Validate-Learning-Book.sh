@@ -28,7 +28,7 @@ fi
 
 "$PYTHON_CMD" "$SCRIPT_PATH" \
     --html "$PROJECT_ROOT/Learning/MAUI-Learning-Book.html" \
-    --pdf "$PROJECT_ROOT/Learning/MAUI-Learning-Book.pdf" \
+    --pdf "$PROJECT_ROOT/Docs/MAUI-Learning-Book.pdf" \
     --report "$PROJECT_ROOT/Learning/MAUI-Learning-Book.validation.json" \
     --project-root "$PROJECT_ROOT" \
     "${@:2}"

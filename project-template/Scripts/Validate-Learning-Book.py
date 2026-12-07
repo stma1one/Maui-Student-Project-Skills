@@ -84,7 +84,7 @@ def validate_screens_and_pdf_freshness(project_root: Path, pdf_path: Path) -> li
                 issues.append(
                     {
                         "kind": "stale-pdf",
-                        "message": f"Learning/MAUI-Learning-Book.pdf is older than '{rel_md}'; re-run Generate-Learning-Book-Pdf.py.",
+                        "message": f"Docs/MAUI-Learning-Book.pdf is older than '{rel_md}'; re-run Generate-Learning-Book-Pdf.py.",
                     }
                 )
 
@@ -390,6 +390,27 @@ def validate_html(html_path: Path) -> list[dict[str, object]]:
                     }
                 }
 
+                // Raw Mermaid source leak check: Mermaid diagrams must be rendered as visual images in PDF, never raw code
+                for (const unrendered of document.querySelectorAll('.mermaid-render-target')) {
+                    issues.push({
+                        kind: 'raw-mermaid-in-pdf',
+                        message: 'Unrendered Mermaid diagram placeholder found in HTML/PDF; render Mermaid to PNG image.',
+                    });
+                }
+                const rawMermaidRe = /^\\s*(?:flowchart\\s+(?:TD|TB|LR|RL|BT)|graph\\s+(?:TD|TB|LR|RL|BT)|classDiagram|erDiagram|sequenceDiagram|stateDiagram(?:-v2)?)\\b/i;
+                for (const block of document.querySelectorAll('.code-block, pre')) {
+                    const langBadge = block.querySelector ? block.querySelector('.code-lang') : null;
+                    const langText = langBadge ? (langBadge.textContent || '').trim().toUpperCase() : '';
+                    const preEl = block.tagName.toLowerCase() === 'pre' ? block : block.querySelector('pre');
+                    const preText = preEl ? (preEl.textContent || '') : '';
+                    if (langText === 'MERMAID' || rawMermaidRe.test(preText)) {
+                        issues.push({
+                            kind: 'raw-mermaid-in-pdf',
+                            message: 'Raw Mermaid source code detected in PDF HTML; Mermaid blocks must be converted into visual images (keep raw Mermaid only in Learning/*.md).',
+                        });
+                    }
+                }
+
                 return issues;
             }"""
         )
@@ -507,7 +528,7 @@ def main() -> int:
 
     if args.project_root:
         project_root = Path(args.project_root).resolve()
-    elif pdf_path.parent.name.lower() == "learning":
+    elif pdf_path.parent.name.lower() in {"learning", "docs"}:
         project_root = pdf_path.parent.parent.resolve()
     else:
         project_root = Path.cwd().resolve()

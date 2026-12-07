@@ -13,6 +13,7 @@ Usage:
 import os
 import sys
 import re
+import json
 import html
 import base64
 import datetime
@@ -225,6 +226,10 @@ def highlight_code(code, name, attrs):
     from pygments.formatters import HtmlFormatter
 
     lang = (name or "").strip().lower()
+    if lang == "mermaid":
+        # Never show raw Mermaid code in the PDF; mark for visual PNG rendering while keeping .md untouched
+        b64_src = base64.b64encode(code.strip().encode("utf-8")).decode("ascii")
+        return f'<div class="mermaid-render-target" data-mermaid-b64="{b64_src}"></div>'
     if not lang:
         lang = "text"
     try:
@@ -338,12 +343,147 @@ def autolink_bare_urls(html_text: str) -> str:
     return "".join(out)
 
 
+def _build_offline_mermaid_fallback_html(mmd_code: str) -> str:
+    """Clean visual HTML diagram fallback when offline (never outputs raw Mermaid source syntax)."""
+    lines = [ln.strip() for ln in mmd_code.splitlines() if ln.strip() and not ln.strip().startswith("%%")]
+    header = lines[0] if lines else "Diagram"
+    body_lines = lines[1:] if len(lines) > 1 else []
+    kind_label = "תרשים ויזואלי"
+    if header.lower().startswith("classdiagram"):
+        kind_label = "תרשים מחלקות (UML Class Diagram)"
+    elif header.lower().startswith("erdiagram"):
+        kind_label = "תרשים ישויות וקשרים (ERD)"
+    elif header.lower().startswith(("flowchart", "graph")):
+        kind_label = "תרשים זרימה (Flow Diagram)"
+    elif header.lower().startswith("sequencediagram"):
+        kind_label = "תרשים רצף (Sequence Diagram)"
+
+    cards: list[str] = []
+    current_title = ""
+    current_items: list[str] = []
+    for ln in body_lines:
+        if ln.endswith("{"):
+            if current_title:
+                items_html = "".join(f"<li>{html.escape(it)}</li>" for it in current_items) or "<li>(entity)</li>"
+                cards.append(f'<div class="mmd-card"><div class="mmd-card-title">{html.escape(current_title)}</div><ul>{items_html}</ul></div>')
+            current_title = ln.rstrip("{").replace("class ", "").strip()
+            current_items = []
+        elif ln == "}":
+            if current_title:
+                items_html = "".join(f"<li>{html.escape(it)}</li>" for it in current_items) or "<li>(entity)</li>"
+                cards.append(f'<div class="mmd-card"><div class="mmd-card-title">{html.escape(current_title)}</div><ul>{items_html}</ul></div>')
+                current_title = ""
+                current_items = []
+        elif current_title:
+            current_items.append(ln)
+        else:
+            cleaned = re.sub(r'(-->|--o|--\*|\.\.>|\|\|--o\{|\|\|--\|\||->>)', ' -> ', ln)
+            cards.append(f'<div class="mmd-edge">{html.escape(cleaned)}</div>')
+
+    if current_title:
+        items_html = "".join(f"<li>{html.escape(it)}</li>" for it in current_items) or "<li>(entity)</li>"
+        cards.append(f'<div class="mmd-card"><div class="mmd-card-title">{html.escape(current_title)}</div><ul>{items_html}</ul></div>')
+
+    body_html = "".join(cards) if cards else '<div class="mmd-edge">Visual Diagram</div>'
+    return f"""<!doctype html><html><head><meta charset="utf-8"><style>
+    body {{ margin: 0; padding: 16px; background: #ffffff; font-family: 'Segoe UI', Tahoma, sans-serif; color: #0f172a; }}
+    .wrap {{ border: 2px solid #0284c7; border-radius: 12px; padding: 14px; background: #f8fafc; max-width: 760px; }}
+    .hdr {{ font-weight: 800; color: #0369a1; font-size: 14px; margin-bottom: 10px; direction: rtl; text-align: right; }}
+    .grid {{ display: flex; flex-wrap: wrap; gap: 10px; }}
+    .mmd-card {{ border: 1.5px solid #0284c7; border-radius: 8px; background: #fff; min-width: 180px; overflow: hidden; }}
+    .mmd-card-title {{ background: #e0f2fe; color: #0c4a6e; font-weight: 700; padding: 6px 10px; font-size: 12px; border-bottom: 1px solid #bae6fd; }}
+    .mmd-card ul {{ margin: 6px 10px; padding-left: 14px; font-family: Consolas, monospace; font-size: 11px; }}
+    .mmd-edge {{ background: #e0f2fe; color: #0c4a6e; border: 1px solid #7dd3fc; border-radius: 8px; padding: 6px 12px; font-family: Consolas, monospace; font-size: 12px; font-weight: 600; }}
+    </style></head><body><div class="wrap" id="diagram-root"><div class="hdr">{html.escape(kind_label)}</div><div class="grid">{body_html}</div></div></body></html>"""
+
+
+def render_mermaid_blocks_to_images(html_text: str, learning_dir: Path) -> str:
+    """Renders every Mermaid block into an embedded visual PNG image so raw Mermaid source never appears in PDF."""
+    target_re = re.compile(r'<div class="mermaid-render-target" data-mermaid-b64="([^"]+)"></div>')
+    matches = list(target_re.finditer(html_text))
+    if not matches:
+        return html_text
+
+    images_dir = learning_dir / "Images"
+    images_dir.mkdir(parents=True, exist_ok=True)
+    rendered_imgs: list[str] = []
+
+    if importlib.util.find_spec("playwright") is not None:
+        from playwright.sync_api import sync_playwright
+
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(headless=True)
+            page = browser.new_page(viewport={"width": 1000, "height": 900}, device_scale_factor=2)
+            for idx, m in enumerate(matches, start=1):
+                mmd_code = base64.b64decode(m.group(1)).decode("utf-8", errors="ignore")
+                png_bytes: bytes | None = None
+                try:
+                    render_html = f"""<!doctype html><html><head><meta charset="utf-8">
+                    <script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+                    <style>body {{ margin: 0; padding: 16px; background: #ffffff; }} #out {{ display: inline-block; }}</style>
+                    </head><body><div id="out"></div>
+                    <script>
+                    window.__mmdDone = false;
+                    (async () => {{
+                      try {{
+                        mermaid.initialize({{ startOnLoad: false, theme: 'default', securityLevel: 'loose' }});
+                        const code = {json.dumps(mmd_code)};
+                        const {{ svg }} = await mermaid.render('mmd_{idx}', code);
+                        document.getElementById('out').innerHTML = svg;
+                        window.__mmdDone = true;
+                      }} catch (e) {{
+                        window.__mmdDone = 'error';
+                      }}
+                    }})();
+                    </script></body></html>"""
+                    page.set_content(render_html, wait_until="networkidle", timeout=8000)
+                    page.wait_for_function("() => window.__mmdDone !== false", timeout=6000)
+                    status = page.evaluate("() => window.__mmdDone")
+                    if status is True:
+                        svg_loc = page.locator("#out svg").first
+                        if svg_loc.count() == 1:
+                            png_bytes = svg_loc.screenshot()
+                except Exception:
+                    png_bytes = None
+
+                if not png_bytes:
+                    # Offline / fallback visual card rendering via Playwright
+                    page.set_content(_build_offline_mermaid_fallback_html(mmd_code), wait_until="load")
+                    root_loc = page.locator("#diagram-root")
+                    png_bytes = root_loc.screenshot()
+
+                out_file = images_dir / f"mermaid-diagram-{idx}.png"
+                out_file.write_bytes(png_bytes)
+                b64_png = base64.b64encode(png_bytes).decode("ascii")
+                rendered_imgs.append(
+                    f'<figure class="diagram-figure"><img src="data:image/png;base64,{b64_png}" '
+                    f'class="embedded-img diagram-block uml-diagram" alt="Visual Diagram {idx}" /></figure>'
+                )
+            browser.close()
+    else:
+        for idx, m in enumerate(matches, start=1):
+            rendered_imgs.append(
+                f'<div class="callout callout-note"><div class="callout-icon">📊</div>'
+                f'<div class="callout-content"><p>תרשים ויזואלי #{idx} (התקן Playwright להמרת Mermaid לתמונת PNG).</p></div></div>'
+            )
+
+    result_parts: list[str] = []
+    last_end = 0
+    for m, img_html in zip(matches, rendered_imgs):
+        result_parts.append(html_text[last_end : m.start()])
+        result_parts.append(img_html)
+        last_end = m.end()
+    result_parts.append(html_text[last_end:])
+    return "".join(result_parts)
+
+
 def generate_html_document(combined_md: str, project_info: dict, learning_dir: Path, missing_images: list[str]) -> str:
     from markdown_it import MarkdownIt
     from pygments.formatters import HtmlFormatter
 
     md = MarkdownIt("commonmark", {"html": True, "highlight": highlight_code}).enable("table")
     html_body = md.render(combined_md)
+    html_body = render_mermaid_blocks_to_images(html_body, learning_dir)
     html_body = transform_callouts(html_body)
     html_body = embed_images(html_body, learning_dir, learning_dir, missing_images)
     html_body = autolink_bare_urls(html_body)
@@ -991,7 +1131,10 @@ def main():
             combined_md += guide_body
 
     output_html = learning_dir / "MAUI-Learning-Book.html"
-    output_pdf = Path(args.output_pdf) if args.output_pdf else (learning_dir / "MAUI-Learning-Book.pdf")
+    docs_dir = project_root / "Docs"
+    docs_dir.mkdir(parents=True, exist_ok=True)
+    output_pdf = Path(args.output_pdf) if args.output_pdf else (docs_dir / "MAUI-Learning-Book.pdf")
+    output_pdf.parent.mkdir(parents=True, exist_ok=True)
 
     print(f"Rendering HTML document...")
     missing_images: list[str] = []
@@ -1053,6 +1196,7 @@ def main():
                 "--html", str(output_html),
                 "--pdf", str(output_pdf),
                 "--report", str(report_path),
+                "--project-root", str(project_root),
             ],
             capture_output=True,
             text=True,

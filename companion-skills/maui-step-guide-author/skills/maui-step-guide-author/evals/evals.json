@@ -115,6 +115,28 @@
         "companion-skills/maui-step-guide-author/skills/maui-step-guide-author/scripts/generate_book_pdf.py",
         "companion-skills/maui-step-guide-author/skills/maui-step-guide-author/scripts/validate_learning_book.py"
       ]
+    },
+    {
+      "id": "pdf-mermaid-rendered-as-image-and-saved-in-docs",
+      "prompt": "Our Learning/MAUI-Learning-Book.md contains Mermaid classDiagram and flowchart blocks. Export the book to PDF so the Mermaid blocks stay editable in Learning/*.md, render as visual PNG images (never raw Mermaid code) in the PDF, and save the compiled PDF under Docs/MAUI-Learning-Book.pdf.",
+      "expected_output": "Keep Markdown sources with editable Mermaid blocks inside Learning/, compile the PDF to Docs/MAUI-Learning-Book.pdf via Generate-Learning-Book-Pdf.py (which converts Mermaid blocks to embedded visual PNG images), and verify with Validate-Learning-Book.py that zero raw-mermaid-in-pdf issues remain.",
+      "assertions": {
+        "must_contain": [
+          "Docs/MAUI-Learning-Book.pdf",
+          "Learning/",
+          "Generate-Learning-Book-Pdf.py",
+          "raw-mermaid-in-pdf",
+          "PNG"
+        ],
+        "must_not_contain": [
+          "show raw Mermaid code in the PDF",
+          "delete Mermaid from Markdown"
+        ]
+      },
+      "files": [
+        "companion-skills/maui-step-guide-author/skills/maui-step-guide-author/scripts/generate_book_pdf.py",
+        "companion-skills/maui-step-guide-author/skills/maui-step-guide-author/scripts/validate_learning_book.py"
+      ]
     }
   ]
 }

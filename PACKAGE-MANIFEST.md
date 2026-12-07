@@ -1,7 +1,7 @@
 # Package Manifest
 
 Package: MAUI K12 Baton Workflow Skill
-Version: 1.5.8
+Version: 1.5.9
 Status: classroom-ready
 
 ## Purpose
@@ -143,6 +143,12 @@ Learning/Diagrams/
 Scripts/*
 ```
 *(Note: `evals/` directories and `Set-Maui-Agent-Mode.*` instructor scripts are intentionally excluded from student project installations).*
+
+## 1.5.9 Release Notes (Mermaid Visual PNG Rendering in PDF & `Docs/` PDF Output Folder)
+
+- **Automatic Mermaid-to-PNG Rendering (`Generate-Learning-Book-Pdf.py` & `Validate-Learning-Book.py`):** Every ` ```mermaid ` code block stays editable inside `Learning/*.md`, while `Generate-Learning-Book-Pdf.py` automatically renders it into an embedded visual PNG image in the compiled HTML/PDF (using Playwright + Mermaid.js with an offline visual-card fallback) so raw Mermaid code never appears in the PDF. Added `raw-mermaid-in-pdf` validation in `Validate-Learning-Book.py`.
+- **Clean Output Separation (`Docs/` for PDFs, `Learning/` for Markdown):** Compiled PDF learning books are now saved by default to **`Docs/MAUI-Learning-Book.pdf`** (auto-creating `Docs/`), while all editable Markdown sources (`MAUI-Learning-Book.md`, `Guides/*.md`, `Diagrams/*.mmd`) remain in `Learning/`. Synchronized across `Generate-Learning-Book-Pdf.py`, `Validate-Learning-Book.ps1/.sh/.py`, `SKILL.md`, `AGENTS.md`, `CLAUDE.md`, `Bagrut-Compliance.md`, and `Setup-Skills.ps1/.sh`.
+- **New Eval & Live Playwright Test (`35/35` Total):** Added `pdf-mermaid-rendered-as-image-and-saved-in-docs` to `evals.json`, `golden-eval-responses.json`, and `Run-Evals.py`.
 
 ## 1.5.8 Release Notes (UML/ERD Single-Page Fit, Clickable Autolinks & Link Validation Evals)
 

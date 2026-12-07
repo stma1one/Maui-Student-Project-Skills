@@ -19,7 +19,7 @@ if (-not (Test-Path $scriptPath)) {
 }
 
 if (-not $HtmlPath) { $HtmlPath = Join-Path $ProjectRoot "Learning\MAUI-Learning-Book.html" }
-if (-not $PdfPath) { $PdfPath = Join-Path $ProjectRoot "Learning\MAUI-Learning-Book.pdf" }
+if (-not $PdfPath) { $PdfPath = Join-Path $ProjectRoot "Docs\MAUI-Learning-Book.pdf" }
 if (-not $ReportPath) { $ReportPath = Join-Path $ProjectRoot "Learning\MAUI-Learning-Book.validation.json" }
 
 $preFlightFailed = $false
@@ -27,7 +27,7 @@ $learningDir = Join-Path $ProjectRoot "Learning"
 $imagesDir = Join-Path $learningDir "Images"
 $guidesDir = Join-Path $learningDir "Guides"
 
-# 1. Verify Learning/MAUI-Learning-Book.pdf exists, is non-empty, and is up to date
+# 1. Verify Docs/MAUI-Learning-Book.pdf exists, is non-empty, and is up to date
 if (-not (Test-Path -LiteralPath $PdfPath) -or ((Get-Item -LiteralPath $PdfPath).Length -eq 0)) {
     Write-Host "[MISSING PDF] $PdfPath does not exist or is empty. Run python .\Scripts\Generate-Learning-Book-Pdf.py before claiming Status: COMPLETE." -ForegroundColor Red
     $preFlightFailed = $true

@@ -114,7 +114,7 @@ Learning/Mockups/<ScreenName>.html             optional visual teaching model
 Learning/Images/<ScreenName>-overview.png      generated overview
 Learning/Images/<ScreenName>-block<N>-*.png    generated block snapshots
 Learning/MAUI-Learning-Book.html                derived HTML book
-Learning/MAUI-Learning-Book.pdf                 derived PDF book
+Docs/MAUI-Learning-Book.pdf                 derived PDF book
 Learning/MAUI-Learning-Book.validation.json    generated validation report
 ```
 
@@ -126,7 +126,7 @@ Before presenting a guide or book as complete, verify that:
 
 - every chapter/guide opens with the unified **"המטרה והזרימה"** section (what the user gets -> numbered step-by-step flow -> what we build in code);
 - **Explain Before Code (הסבר לפני קוד):** new concepts, types, interfaces, and attributes are always explained *before* presenting the code block that uses them (never drop unfamiliar C#/XAML types before explaining why they exist);
-- **Zero Internal Infrastructure Jargon or Raw `@startuml` in Student Guides:** student-facing guides and `MAUI-Learning-Book.md` must never leak internal agent/workflow infrastructure terms (`MAUI-Agent-Mode.json`, `maui-k12-baton-workflow`, `maui-step-guide-author`, `Workflow Stage:`, `Baton Stage`) or raw `@startuml` blocks;
+- **Zero Internal Infrastructure Jargon, Raw `@startuml`, or Raw Mermaid in PDF:** student-facing guides and `MAUI-Learning-Book.md` must never leak internal agent/workflow infrastructure terms (`MAUI-Agent-Mode.json`, `maui-k12-baton-workflow`, `maui-step-guide-author`, `Workflow Stage:`, `Baton Stage`) or raw `@startuml` blocks. Keep editable ` ```mermaid ` source blocks inside `Learning/*.md` for future maintenance, while ensuring `Generate-Learning-Book-Pdf.py` renders every Mermaid block into a visual PNG image in the compiled PDF (`Docs/MAUI-Learning-Book.pdf`, enforced by `raw-mermaid-in-pdf` in `Validate-Learning-Book.py`).
 - the roadmap reflects the project's current state and the user's agreed end goal;
 - each code block maps to an actual source file and has a reason for its placement;
 - snapshots are present for visual blocks and clearly labelled as HTML models;
@@ -149,4 +149,4 @@ The bundled `evals/evals.json` covers a new-project build-along, an existing-pro
      1. Create `Learning/Mockups/<ScreenName>.html` with `data-guide-overview` and `data-guide-block` attributes.
      2. Run `python .\Scripts\Capture-Mockup-Blocks.py` to generate images in `Learning/Images/`.
      3. Embed the generated images into `Learning/Guides/<ScreenName>-Guide.md`.
-     4. Run `python .\Scripts\Generate-Learning-Book-Pdf.py` and `.\Scripts\Validate-Learning-Book.ps1` (or `./Scripts/Validate-Learning-Book.sh`), ensuring `Learning/MAUI-Learning-Book.pdf` physically exists and is up to date and `Learning/MAUI-Learning-Book.validation.json` reports `"passed": true`.
+     4. Run `python .\Scripts\Generate-Learning-Book-Pdf.py` and `.\Scripts\Validate-Learning-Book.ps1` (or `./Scripts/Validate-Learning-Book.sh`), ensuring `Docs/MAUI-Learning-Book.pdf` physically exists and is up to date and `Learning/MAUI-Learning-Book.validation.json` reports `"passed": true`.

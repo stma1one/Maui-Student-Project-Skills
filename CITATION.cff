@@ -4,7 +4,7 @@ authors:
 - family-names: "Simon"
   given-names: "Tal"
 title: "MAUI K12 Baton Workflow Skill"
-version: 1.5.8
+version: 1.5.9
 date-released: 2026-12-07
 url: "https://github.com/stma1one/Maui-Student-Project-Skills"
 license: "Apache-2.0"
