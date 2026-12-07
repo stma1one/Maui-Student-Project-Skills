@@ -13,7 +13,9 @@ Usage:
 import os
 import sys
 import re
+import html
 import base64
+import datetime
 import argparse
 import subprocess
 import importlib.util
@@ -76,15 +78,129 @@ def find_project_root(explicit_root: str = None) -> Path:
     return current
 
 def detect_project_info(project_root: Path):
-    """Detects MAUI project name, .csproj files, and framework version."""
-    csprojs = list(project_root.glob("*/*.csproj")) + list(project_root.glob("*.csproj"))
-    # Filter out test projects
-    app_projects = [p for p in csprojs if not p.stem.endswith(".Tests") and not p.stem.endswith("Test")]
+    """Detects MAUI project name, real architecture layers, .NET/C# version, and installed packages."""
+    excluded_dirs = {".git", ".vs", ".idea", "bin", "obj", "node_modules", "Scripts", ".agents", ".claude", "Learning"}
+
+    def is_excluded(path: Path) -> bool:
+        try:
+            parts = path.relative_to(project_root).parts
+        except ValueError:
+            parts = path.parts
+        return any(part in excluded_dirs for part in parts)
+
+    csprojs = [p for p in sorted(project_root.rglob("*.csproj")) if not is_excluded(p)]
+    app_projects = [p for p in csprojs if not p.stem.lower().endswith(".tests") and not p.stem.lower().endswith("test")]
+    test_projects = [p for p in csprojs if p not in app_projects]
 
     app_name = app_projects[0].stem if app_projects else project_root.name
+
+    app_csproj_text = "\n".join(p.read_text(encoding="utf-8", errors="ignore") for p in app_projects)
+    test_csproj_text = "\n".join(p.read_text(encoding="utf-8", errors="ignore") for p in test_projects)
+    all_csproj_text = app_csproj_text + "\n" + test_csproj_text
+
+    # 1. Detect .NET & matching C# version from TargetFramework(s)
+    net_version = None
+    csharp_version = None
+    tfm_match = re.search(r"<TargetFrameworks?\b[^>]*>([^<]+)</TargetFrameworks?>", all_csproj_text, re.IGNORECASE)
+    if tfm_match:
+        tfms_raw = tfm_match.group(1)
+        ver_match = re.search(r"\bnet(11|10|9|8)\.0\b", tfms_raw, re.IGNORECASE)
+        if ver_match:
+            major = ver_match.group(1)
+            net_version = f".NET {major}"
+            csharp_map = {"11": "C# 15", "10": "C# 14", "9": "C# 13", "8": "C# 12"}
+            csharp_version = csharp_map.get(major, "C#")
+
+    # 2. Scan real source files for architecture layers & XAML/Graphics usage
+    source_files = [
+        p for p in project_root.rglob("*")
+        if p.is_file() and p.suffix.lower() in {".cs", ".xaml"} and not is_excluded(p)
+    ]
+    has_xaml = any(p.suffix.lower() == ".xaml" for p in source_files)
+    has_viewmodels = any(
+        "viewmodels" in [part.lower() for part in p.relative_to(project_root).parts[:-1]]
+        or p.stem.lower().endswith("viewmodel")
+        for p in source_files
+    )
+    has_services = any(
+        "services" in [part.lower() for part in p.relative_to(project_root).parts[:-1]]
+        or p.stem.lower().endswith("service")
+        for p in source_files
+    )
+    has_repositories = any(
+        "repositories" in [part.lower() for part in p.relative_to(project_root).parts[:-1]]
+        or "repository" in p.stem.lower()
+        for p in source_files
+    )
+    has_controls = any(
+        "controls" in [part.lower() for part in p.relative_to(project_root).parts[:-1]]
+        for p in source_files
+    )
+    has_graphics = False
+    for sf in source_files:
+        try:
+            txt = sf.read_text(encoding="utf-8", errors="ignore")
+            if "GraphicsView" in txt or "IDrawable" in txt:
+                has_graphics = True
+                break
+        except OSError:
+            continue
+
+    # 3. Build architecture description strictly from detected layers
+    arch_parts: list[str] = []
+    if has_viewmodels:
+        arch_parts.append("MVVM")
+    if has_services:
+        arch_parts.append("Service Layer")
+    if has_repositories:
+        arch_parts.append("Repository Pattern")
+    if has_controls or has_graphics:
+        arch_parts.append("2D Graphics & Custom Controls" if (has_controls and has_graphics) else ("2D Graphics" if has_graphics else "Custom Controls"))
+    architecture = ", ".join(arch_parts) if arch_parts else ".NET MAUI"
+
+    # 4. Build technologies list strictly from detected packages & framework
+    tech_parts: list[str] = []
+    if csharp_version:
+        tech_parts.append(csharp_version)
+    else:
+        tech_parts.append("C#")
+    if net_version:
+        tech_parts.append(net_version)
+    tech_parts.append(".NET MAUI")
+    if has_xaml:
+        tech_parts.append("XAML")
+
+    pkg_checks = [
+        (r'Include\s*=\s*"sqlite-net-pcl"', "SQLite-net-pcl"),
+        (r'Include\s*=\s*"SQLiteNetExtensions(?:\.Async)?"', "SQLiteNetExtensions"),
+        (r'Include\s*=\s*"Google\.GenAI"', "Google Gemini AI (Google.GenAI)"),
+        (r'Include\s*=\s*"Microsoft\.Maui\.Controls\.Maps"', "MAUI Maps"),
+        (r'Include\s*=\s*"CommunityToolkit\.Maui"', "CommunityToolkit.Maui"),
+        (r'Include\s*=\s*"[^"]*Firebase[^"]*"|Include\s*=\s*"Google\.Cloud\.Firestore"', "Firebase"),
+    ]
+    for pattern, label in pkg_checks:
+        if re.search(pattern, app_csproj_text, re.IGNORECASE) and label not in tech_parts:
+            tech_parts.append(label)
+
+    if has_graphics:
+        tech_parts.append("Microsoft.Maui.Graphics")
+
+    if test_projects:
+        if re.search(r'Include\s*=\s*"xunit\.v3"', test_csproj_text, re.IGNORECASE):
+            tech_parts.append("xUnit v3")
+        elif re.search(r'Include\s*=\s*"xunit"', test_csproj_text, re.IGNORECASE):
+            tech_parts.append("xUnit")
+
+    technologies = ", ".join(tech_parts)
+    school_year = str(datetime.datetime.now().year)
+
     return {
         "app_name": app_name,
-        "root": project_root
+        "app_label": f"{app_name} (.NET MAUI)",
+        "architecture": architecture,
+        "technologies": technologies,
+        "school_year": school_year,
+        "root": project_root,
     }
 
 def highlight_code(code, name, attrs):
@@ -164,7 +280,11 @@ def generate_html_document(combined_md: str, project_info: dict, learning_dir: P
     formatter = HtmlFormatter(style="default")
     pygments_css = formatter.get_style_defs('.highlight')
 
-    app_name = project_info.get("app_name", "MAUI Application")
+    app_name = html.escape(str(project_info.get("app_name", "MAUI Application")))
+    app_label = html.escape(str(project_info.get("app_label", f"{project_info.get('app_name', 'MAUI Application')} (.NET MAUI)")))
+    architecture = html.escape(str(project_info.get("architecture", ".NET MAUI")))
+    technologies = html.escape(str(project_info.get("technologies", "C#, .NET MAUI")))
+    school_year = html.escape(str(project_info.get("school_year", datetime.datetime.now().year)))
 
     return f"""<!DOCTYPE html>
 <html lang="he" dir="rtl">
@@ -585,10 +705,10 @@ def generate_html_document(combined_md: str, project_info: dict, learning_dir: P
     <div class="cover-subtitle">ספר הלמידה, הארכיטקטורה והפיתוח המודרך ב-.NET MAUI</div>
     <div class="cover-divider"></div>
     <div class="cover-meta">
-      <p><strong>פרויקט יישום:</strong> {app_name} (.NET MAUI & SQLite)</p>
-      <p><strong>ארכיטקטורה:</strong> MVVM, Service Layer & Repository Pattern</p>
-      <p><strong>טכנולוגיות:</strong> C# 12, .NET 10, XAML, SQLite-net-pcl, xUnit</p>
-      <p><strong>שנת לימודים:</strong> 2026</p>
+      <p><strong>פרויקט יישום:</strong> {app_label}</p>
+      <p><strong>ארכיטקטורה:</strong> {architecture}</p>
+      <p><strong>טכנולוגיות:</strong> {technologies}</p>
+      <p><strong>שנת לימודים:</strong> {school_year}</p>
     </div>
   </div>
 
@@ -675,6 +795,9 @@ def main():
     parser = argparse.ArgumentParser(description="Generate MAUI Learning Book PDF.")
     parser.add_argument("--project-root", help="Path to MAUI repository root", default=None)
     parser.add_argument("--app-name", help="App name override", default=None)
+    parser.add_argument("--architecture", help="Optional cover architecture override", default=None)
+    parser.add_argument("--technologies", help="Optional cover technologies override", default=None)
+    parser.add_argument("--school-year", help="Optional cover school year override", default=None)
     parser.add_argument("--output-pdf", help="Destination PDF path", default=None)
     parser.add_argument("--skip-validation", action="store_true", help="Generate artifacts without running the HTML/PDF quality gate.")
     parser.add_argument("--validation-report", help="JSON validation report destination", default=None)
@@ -694,6 +817,13 @@ def main():
     project_info = detect_project_info(project_root)
     if args.app_name:
         project_info["app_name"] = args.app_name
+        project_info["app_label"] = f"{args.app_name} (.NET MAUI)"
+    if args.architecture:
+        project_info["architecture"] = args.architecture
+    if args.technologies:
+        project_info["technologies"] = args.technologies
+    if args.school_year:
+        project_info["school_year"] = args.school_year
 
     book_md = learning_dir / "MAUI-Learning-Book.md"
     guides_dir = learning_dir / "Guides"

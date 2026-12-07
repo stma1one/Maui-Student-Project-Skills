@@ -1,7 +1,7 @@
 # Package Manifest
 
 Package: MAUI K12 Baton Workflow Skill
-Version: 1.5.5
+Version: 1.5.6
 Status: classroom-ready
 
 ## Purpose
@@ -143,6 +143,11 @@ Learning/Diagrams/
 Scripts/*
 ```
 *(Note: `evals/` directories and `Set-Maui-Agent-Mode.*` instructor scripts are intentionally excluded from student project installations).*
+
+## 1.5.6 Release Notes (Dynamic Project-Aware PDF Cover Metadata)
+
+- **Dynamic Cover Page Detection (`Generate-Learning-Book-Pdf.py` / `generate_book_pdf.py`):** Replaced hardcoded cover metadata (`SQLite`, `Repository Pattern`, `C# 12`, `xUnit`, `2026`) with real project inspection (`detect_project_info`) that scans `.csproj` TargetFrameworks/PackageReferences and source folders to report only the actual `.NET`/`C#` versions, architecture layers (`MVVM`, `Service Layer`, `Repository Pattern`, `2D Graphics`), installed packages (`SQLite-net-pcl`, `SQLiteNetExtensions`, `Google.GenAI`, `MAUI Maps`, `CommunityToolkit.Maui`, `Firebase`, `Microsoft.Maui.Graphics`, `xUnit v3`), and current school year — plus optional CLI overrides (`--architecture`, `--technologies`, `--school-year`).
+- **Regression Test (`scripts/Run-Evals.py`):** Added an automated test verifying that a `Google.GenAI`-only `.NET 10` project renders `C# 14`, `.NET 10`, and `Google Gemini AI (Google.GenAI)` on the cover page without leaking hardcoded `SQLite`, `Repository`, `xUnit`, or `C# 12`.
 
 ## 1.5.5 Release Notes (First Vertical Slice Gate, Incremental Sub-Slices & Non-Blocking Teacher Walkthrough Rubric)
 

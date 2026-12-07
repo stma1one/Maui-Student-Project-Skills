@@ -248,9 +248,9 @@ def validate_package_manifests(repo_root: Path) -> list[str]:
         mtext = manifest_path.read_text(encoding="utf-8")
         if "__pycache__" in mtext or ".pyc" in mtext:
             errors.append("PACKAGE-MANIFEST.md contains forbidden __pycache__ / .pyc entries.")
-        if "Version: 1.5.5" not in mtext:
-            errors.append("PACKAGE-MANIFEST.md must declare 'Version: 1.5.5'.")
-        for rel_ver in ("1.5.5 Release Notes", "1.5.4 Release Notes", "1.5.3 Release Notes", "1.5.2 Release Notes", "1.5.1 Release Notes", "1.5.0 Release Notes", "1.4.1 Release Notes", "1.4.0 Release Notes", "1.3.0 Release Notes", "1.2.0 Release Notes"):
+        if "Version: 1.5.6" not in mtext:
+            errors.append("PACKAGE-MANIFEST.md must declare 'Version: 1.5.6'.")
+        for rel_ver in ("1.5.6 Release Notes", "1.5.5 Release Notes", "1.5.4 Release Notes", "1.5.3 Release Notes", "1.5.2 Release Notes", "1.5.1 Release Notes", "1.5.0 Release Notes", "1.4.1 Release Notes", "1.4.0 Release Notes", "1.3.0 Release Notes", "1.2.0 Release Notes"):
             if rel_ver not in mtext:
                 errors.append(f"PACKAGE-MANIFEST.md is missing section '{rel_ver}'.")
         if "Vanilla C# MVVM Policy" not in mtext:
@@ -282,14 +282,14 @@ def validate_package_manifests(repo_root: Path) -> list[str]:
         cff_text = cff_path.read_text(encoding="utf-8")
         if "cff-version: 1.2.0" not in cff_text:
             errors.append("CITATION.cff must declare 'cff-version: 1.2.0'.")
-        if "version: 1.5.5" not in cff_text:
-            errors.append("CITATION.cff must declare 'version: 1.5.5'.")
+        if "version: 1.5.6" not in cff_text:
+            errors.append("CITATION.cff must declare 'version: 1.5.6'.")
 
     readme_path = repo_root / "README.md"
     if readme_path.is_file():
         rtext = readme_path.read_text(encoding="utf-8")
-        if "(v1.5.5)" not in rtext:
-            errors.append("README.md must reference package version '(v1.5.5)'.")
+        if "(v1.5.6)" not in rtext:
+            errors.append("README.md must reference package version '(v1.5.6)'.")
 
     comp_root = repo_root / "companion-skills/maui-step-guide-author"
     comp_manifest_path = comp_root / "PACKAGE-MANIFEST.md"
@@ -300,8 +300,8 @@ def validate_package_manifests(repo_root: Path) -> list[str]:
             if p.is_file() and "__pycache__" not in p.as_posix() and not p.name.endswith(".pyc")
         )
         ctext = comp_manifest_path.read_text(encoding="utf-8")
-        if "Version: 1.5.5" not in ctext:
-            errors.append("companion PACKAGE-MANIFEST.md must declare 'Version: 1.5.5'.")
+        if "Version: 1.5.6" not in ctext:
+            errors.append("companion PACKAGE-MANIFEST.md must declare 'Version: 1.5.6'.")
         c_inv = re.search(r"## Included Files\s*```text\n(?P<block>.*?)```", ctext, re.DOTALL)
         if not c_inv:
             errors.append("companion PACKAGE-MANIFEST.md missing '## Included Files' text block.")
@@ -741,6 +741,35 @@ def validate_install_and_compliance_scripts(repo_root: Path) -> list[str]:
                 errors.append(f"Capture-Mockup-Blocks.py Clipping Guard did not fail on overflowing RTL mockup: {res_clip.stdout} {res_clip.stderr}")
             if (clip_out / "WideFlow-overview.png").exists():
                 errors.append("Capture-Mockup-Blocks.py saved a clipped WideFlow-overview.png despite Clipping Guard failure!")
+
+            # 8. Dynamic PDF cover metadata regression test (no hardcoded SQLite / Repository / xUnit when absent)
+            cover_dir = tmp_path / "cover_meta_eval"
+            (cover_dir / "MauiAiApp/ViewModels").mkdir(parents=True, exist_ok=True)
+            (cover_dir / "MauiAiApp/Services").mkdir(parents=True, exist_ok=True)
+            (cover_dir / "MauiAiApp/Views").mkdir(parents=True, exist_ok=True)
+            (cover_dir / "MauiAiApp/MauiAiApp.csproj").write_text(
+                '<Project Sdk="Microsoft.NET.Sdk">\n'
+                '  <PropertyGroup>\n'
+                '    <TargetFrameworks>net10.0-android</TargetFrameworks>\n'
+                '    <UseMaui>true</UseMaui>\n'
+                '  </PropertyGroup>\n'
+                '  <ItemGroup>\n'
+                '    <PackageReference Include="Google.GenAI" Version="2.2.0" />\n'
+                '  </ItemGroup>\n'
+                '</Project>\n',
+                encoding="utf-8",
+            )
+            (cover_dir / "MauiAiApp/ViewModels/ChatViewModel.cs").write_text("public class ChatViewModel {}\n", encoding="utf-8")
+            (cover_dir / "MauiAiApp/Services/GeminiService.cs").write_text("public class GeminiService {}\n", encoding="utf-8")
+            (cover_dir / "MauiAiApp/Views/ChatPage.xaml").write_text("<ContentPage />\n", encoding="utf-8")
+            detected = gen_mod.detect_project_info(cover_dir)
+            cover_html = gen_mod.generate_html_document("# בדיקת שער", detected, cover_dir, [])
+            for forbidden_tok in ("SQLite", "Repository", "xUnit", "C# 12"):
+                if forbidden_tok in cover_html:
+                    errors.append(f"Generate-Learning-Book-Pdf.py leaked hardcoded '{forbidden_tok}' into cover page for a Google.GenAI-only project!")
+            for required_tok in ("MauiAiApp (.NET MAUI)", "MVVM, Service Layer", "C# 14", ".NET 10", "Google Gemini AI (Google.GenAI)"):
+                if required_tok not in cover_html:
+                    errors.append(f"Generate-Learning-Book-Pdf.py missing dynamically detected '{required_tok}' on cover page! Got: {detected}")
 
     return errors
 
