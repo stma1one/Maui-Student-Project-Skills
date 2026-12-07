@@ -98,7 +98,7 @@ Generate the book with validation enabled (the default):
 python .\Scripts\Generate-Learning-Book-Pdf.py
 ```
 
-The generated validation report must pass before calling the book publication-ready. It checks unresolved or placeholder images, HTML overflow in tables and code blocks at exact A4 printable width (`688px`), clipped or overflowing table columns (`table-column-clipped`), broken/wrapped method names or column names inside table cells (`table-identifier-wrapped`), empty PDF pages, text that extends beyond a page boundary, and unresolved guide placeholders. A failed report means the output needs correction and regeneration. It is an automated safety net; visually inspect a high-risk layout or a changed print stylesheet as well.
+The generated validation report must pass before calling the book publication-ready. It checks unresolved or placeholder images, HTML overflow in tables and code blocks at exact A4 printable width (`688px`), clipped or overflowing table columns (`table-column-clipped`), broken/wrapped method names or column names inside table cells (`table-identifier-wrapped`), UML Class / ERD diagrams that exceed single A4 page height or lack `break-inside: avoid` (`diagram-page-split-risk`; code listings are explicitly allowed to span multiple pages), unlinked bare URLs (`unlinked-bare-url`), malformed or unreachable links (`invalid-link`, `broken-link`), PDF clickable URI link annotations (`pdf-missing-link-annotations`), empty PDF pages, text that extends beyond a page boundary, and unresolved guide placeholders. A failed report means the output needs correction and regeneration. It is an automated safety net; visually inspect a high-risk layout or a changed print stylesheet as well.
 
 ## Required Artifacts
 

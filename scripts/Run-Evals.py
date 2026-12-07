@@ -248,9 +248,9 @@ def validate_package_manifests(repo_root: Path) -> list[str]:
         mtext = manifest_path.read_text(encoding="utf-8")
         if "__pycache__" in mtext or ".pyc" in mtext:
             errors.append("PACKAGE-MANIFEST.md contains forbidden __pycache__ / .pyc entries.")
-        if "Version: 1.5.7" not in mtext:
-            errors.append("PACKAGE-MANIFEST.md must declare 'Version: 1.5.7'.")
-        for rel_ver in ("1.5.7 Release Notes", "1.5.6 Release Notes", "1.5.5 Release Notes", "1.5.4 Release Notes", "1.5.3 Release Notes", "1.5.2 Release Notes", "1.5.1 Release Notes", "1.5.0 Release Notes", "1.4.1 Release Notes", "1.4.0 Release Notes", "1.3.0 Release Notes", "1.2.0 Release Notes"):
+        if "Version: 1.5.8" not in mtext:
+            errors.append("PACKAGE-MANIFEST.md must declare 'Version: 1.5.8'.")
+        for rel_ver in ("1.5.8 Release Notes", "1.5.7 Release Notes", "1.5.6 Release Notes", "1.5.5 Release Notes", "1.5.4 Release Notes", "1.5.3 Release Notes", "1.5.2 Release Notes", "1.5.1 Release Notes", "1.5.0 Release Notes", "1.4.1 Release Notes", "1.4.0 Release Notes", "1.3.0 Release Notes", "1.2.0 Release Notes"):
             if rel_ver not in mtext:
                 errors.append(f"PACKAGE-MANIFEST.md is missing section '{rel_ver}'.")
         if "Vanilla C# MVVM Policy" not in mtext:
@@ -282,14 +282,14 @@ def validate_package_manifests(repo_root: Path) -> list[str]:
         cff_text = cff_path.read_text(encoding="utf-8")
         if "cff-version: 1.2.0" not in cff_text:
             errors.append("CITATION.cff must declare 'cff-version: 1.2.0'.")
-        if "version: 1.5.7" not in cff_text:
-            errors.append("CITATION.cff must declare 'version: 1.5.7'.")
+        if "version: 1.5.8" not in cff_text:
+            errors.append("CITATION.cff must declare 'version: 1.5.8'.")
 
     readme_path = repo_root / "README.md"
     if readme_path.is_file():
         rtext = readme_path.read_text(encoding="utf-8")
-        if "(v1.5.7)" not in rtext:
-            errors.append("README.md must reference package version '(v1.5.7)'.")
+        if "(v1.5.8)" not in rtext:
+            errors.append("README.md must reference package version '(v1.5.8)'.")
 
     comp_root = repo_root / "companion-skills/maui-step-guide-author"
     comp_manifest_path = comp_root / "PACKAGE-MANIFEST.md"
@@ -300,8 +300,8 @@ def validate_package_manifests(repo_root: Path) -> list[str]:
             if p.is_file() and "__pycache__" not in p.as_posix() and not p.name.endswith(".pyc")
         )
         ctext = comp_manifest_path.read_text(encoding="utf-8")
-        if "Version: 1.5.7" not in ctext:
-            errors.append("companion PACKAGE-MANIFEST.md must declare 'Version: 1.5.7'.")
+        if "Version: 1.5.8" not in ctext:
+            errors.append("companion PACKAGE-MANIFEST.md must declare 'Version: 1.5.8'.")
         c_inv = re.search(r"## Included Files\s*```text\n(?P<block>.*?)```", ctext, re.DOTALL)
         if not c_inv:
             errors.append("companion PACKAGE-MANIFEST.md missing '## Included Files' text block.")
@@ -824,6 +824,41 @@ def validate_install_and_compliance_scripts(repo_root: Path) -> list[str]:
                 )
                 if res_di.returncode != 0:
                     errors.append(f"Audit-DI.ps1 failed on RegisterServices()/RegisterViewModels() + static/Exception exclusion: {res_di.stdout} {res_di.stderr}")
+
+            # 11. UML/ERD single-page split prevention + clickable/valid links regression test
+            uml_link_dir = tmp_path / "uml_link_eval"
+            uml_link_dir.mkdir(parents=True, exist_ok=True)
+
+            # Negative case: tall 1400px SVG diagram + unlinked bare URL + malformed link
+            bad_uml_html = uml_link_dir / "bad_uml_links.html"
+            bad_uml_html.write_text(
+                """<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"></head><body>
+                <div class="erd-diagram" style="height:1400px;width:500px;border:1px solid #000;">Tall ERD</div>
+                <p>לרשימת המודלים העדכנית: https://ai.google.dev/gemini-api/docs/models</p>
+                <p><a href="https://">broken</a></p>
+                </body></html>""",
+                encoding="utf-8",
+            )
+            bad_ul_issues = vlb_mod.validate_html(bad_uml_html)
+            bad_ul_kinds = {str(i.get("kind")) for i in bad_ul_issues}
+            for expected_kind in ("diagram-page-split-risk", "unlinked-bare-url", "invalid-link"):
+                if expected_kind not in bad_ul_kinds:
+                    errors.append(f"Validate-Learning-Book.py did not catch '{expected_kind}': {bad_ul_issues}")
+
+            # Positive case: tall SVG diagram + bare URL in parentheses rendered by Generate-Learning-Book-Pdf.py -> 0 issues
+            good_ul_md = (
+                "# מדריך AiSettings ותרשים ERD\n\n"
+                "במחלקה `AiSettings` ניתן לראות את רשימת המודלים העדכנית (https://ai.google.dev/gemini-api/docs/models).\n\n"
+                '<div class="erd-diagram" style="height:1400px;width:500px;">ERD Diagram</div>\n'
+            )
+            good_ul_html_str = gen_mod.generate_html_document(good_ul_md, {"app_name": "AiSettingsApp"}, uml_link_dir, [])
+            if 'href="https://ai.google.dev/gemini-api/docs/models"' not in good_ul_html_str:
+                errors.append("Generate-Learning-Book-Pdf.py did not autolink bare URL inside parentheses cleanly!")
+            good_ul_html = uml_link_dir / "good_uml_links.html"
+            good_ul_html.write_text(good_ul_html_str, encoding="utf-8")
+            good_ul_issues = vlb_mod.validate_html(good_ul_html)
+            if good_ul_issues:
+                errors.append(f"Generate-Learning-Book-Pdf.py failed UML/ERD single-page or link validation: {good_ul_issues}")
 
     return errors
 

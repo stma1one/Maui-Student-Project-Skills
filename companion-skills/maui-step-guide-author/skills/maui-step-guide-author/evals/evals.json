@@ -71,6 +71,50 @@
         "companion-skills/maui-step-guide-author/skills/maui-step-guide-author/scripts/generate_book_pdf.py",
         "companion-skills/maui-step-guide-author/skills/maui-step-guide-author/scripts/validate_learning_book.py"
       ]
+    },
+    {
+      "id": "pdf-uml-erd-no-page-split",
+      "prompt": "Our MAUI Learning Book includes a tall UML Class diagram and an ERD diagram alongside long C# code listings. Ensure neither the ERD nor any UML class box gets sliced across two PDF pages (while multi-page code listings remain allowed).",
+      "expected_output": "Compile via Generate-Learning-Book-Pdf.py (which constrains embedded UML/ERD diagrams with max-height and break-inside: avoid while keeping code blocks break-inside: auto across pages) and verify with Validate-Learning-Book.py that MAUI-Learning-Book.validation.json passes with zero diagram-page-split-risk issues.",
+      "assertions": {
+        "must_contain": [
+          "Generate-Learning-Book-Pdf.py",
+          "Validate-Learning-Book.py",
+          "diagram-page-split-risk",
+          "break-inside: avoid",
+          "MAUI-Learning-Book.validation.json"
+        ],
+        "must_not_contain": [
+          "split the ERD across two pages",
+          "skip validation"
+        ]
+      },
+      "files": [
+        "companion-skills/maui-step-guide-author/skills/maui-step-guide-author/scripts/generate_book_pdf.py",
+        "companion-skills/maui-step-guide-author/skills/maui-step-guide-author/scripts/validate_learning_book.py"
+      ]
+    },
+    {
+      "id": "pdf-clickable-and-valid-links",
+      "prompt": "In our AiSettings documentation chapter we reference https://ai.google.dev/gemini-api/docs/models for the up-to-date Gemini model list. Ensure every URL in the PDF renders as a real clickable link (never dead plain text) and that all links are validated.",
+      "expected_output": "Render the document with Generate-Learning-Book-Pdf.py (which autolinks bare URLs into clickable <a href> anchors with clean punctuation handling) and run Validate-Learning-Book.py to verify zero unlinked-bare-url, invalid-link, broken-link, or pdf-missing-link-annotations issues in MAUI-Learning-Book.validation.json.",
+      "assertions": {
+        "must_contain": [
+          "https://ai.google.dev/gemini-api/docs/models",
+          "Generate-Learning-Book-Pdf.py",
+          "Validate-Learning-Book.py",
+          "unlinked-bare-url",
+          "broken-link"
+        ],
+        "must_not_contain": [
+          "plain text URL is fine",
+          "skip link validation"
+        ]
+      },
+      "files": [
+        "companion-skills/maui-step-guide-author/skills/maui-step-guide-author/scripts/generate_book_pdf.py",
+        "companion-skills/maui-step-guide-author/skills/maui-step-guide-author/scripts/validate_learning_book.py"
+      ]
     }
   ]
 }

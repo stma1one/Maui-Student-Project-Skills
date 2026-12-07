@@ -1,7 +1,7 @@
 # Package Manifest
 
 Package: MAUI K12 Baton Workflow Skill
-Version: 1.5.7
+Version: 1.5.8
 Status: classroom-ready
 
 ## Purpose
@@ -143,6 +143,12 @@ Learning/Diagrams/
 Scripts/*
 ```
 *(Note: `evals/` directories and `Set-Maui-Agent-Mode.*` instructor scripts are intentionally excluded from student project installations).*
+
+## 1.5.8 Release Notes (UML/ERD Single-Page Fit, Clickable Autolinks & Link Validation Evals)
+
+- **UML Class & ERD Single-Page Protection (`Generate-Learning-Book-Pdf.py` & `Validate-Learning-Book.py`):** Constrained embedded UML/ERD diagrams (`.embedded-img`, `.diagram-block`, `.uml-diagram`, `.erd-diagram`, `.uml-class-card`, `.erd-entity-card`, `svg.diagram`) with `max-height: 225mm` + `break-inside: avoid` and automatic height scaling so no ERD or UML class box is sliced across two PDF pages (while multi-page `.code-block` listings remain allowed). Added `diagram-page-split-risk` validation in `Validate-Learning-Book.py`.
+- **Clickable Autolinks & Link Validation (`Generate-Learning-Book-Pdf.py` & `Validate-Learning-Book.py`):** Added HTML-aware `autolink_bare_urls()` so bare URLs in prose/tables (e.g. `https://ai.google.dev/gemini-api/docs/models`, including inside parentheses) render as clickable `<a href>` links with clean LTR isolation. Added `unlinked-bare-url`, `invalid-link`, `broken-link` (HTTP reachability check, skippable via `--offline`), and `pdf-missing-link-annotations` checks in `Validate-Learning-Book.py`.
+- **2 New Evals + Live Regression Tests (`34/34` Total):** Added `pdf-uml-erd-no-page-split` and `pdf-clickable-and-valid-links` to `evals.json`, `golden-eval-responses.json`, and `Run-Evals.py`.
 
 ## 1.5.7 Release Notes (Microsoft.Extensions.AI Standard, DI Extension Methods, Explain-Before-Code Guides & BOM/Audit-DI Fixes)
 

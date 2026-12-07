@@ -284,6 +284,60 @@ def embed_images(html_text: str, base_dir: Path, learning_dir: Path, missing_ima
 
     return re.sub(r'<img\s+src="([^"]+)"\s+alt="([^"]*)"', replace_img, html_text)
 
+
+def autolink_bare_urls(html_text: str) -> str:
+    """Converts bare http(s):// URLs in prose/tables into clickable <a> links without touching tags, existing <a>, or code blocks."""
+    skip_tags = {"a", "code", "pre", "script", "style"}
+    depth = {t: 0 for t in skip_tags}
+    url_re = re.compile(r'https?://[^\s<>"\'\u0590-\u05FF]+')
+
+    def trim_url(raw_url: str) -> tuple[str, str]:
+        url = raw_url
+        trailing = ""
+        while url and url[-1] in ".,;:!?)]}":
+            ch = url[-1]
+            if ch == ")" and url.count("(") >= url.count(")"):
+                break
+            if ch == "]" and url.count("[") >= url.count("]"):
+                break
+            if ch == "}" and url.count("{") >= url.count("}"):
+                break
+            trailing = ch + trailing
+            url = url[:-1]
+        return url, trailing
+
+    parts = re.split(r'(<[^>]+>)', html_text)
+    out: list[str] = []
+    for part in parts:
+        if not part:
+            continue
+        if part.startswith("<") and part.endswith(">"):
+            m_open = re.match(r'^<\s*([a-zA-Z0-9]+)\b[^/>]*>$', part)
+            m_close = re.match(r'^<\s*/\s*([a-zA-Z0-9]+)\s*>$', part)
+            if m_open:
+                tag = m_open.group(1).lower()
+                if tag in depth:
+                    depth[tag] += 1
+            elif m_close:
+                tag = m_close.group(1).lower()
+                if tag in depth and depth[tag] > 0:
+                    depth[tag] -= 1
+            out.append(part)
+        else:
+            if any(v > 0 for v in depth.values()):
+                out.append(part)
+            else:
+                def repl(match: re.Match[str]) -> str:
+                    url, trailing = trim_url(match.group(0))
+                    if not url or url in {"http://", "https://"}:
+                        return match.group(0)
+                    safe_href = html.escape(url, quote=True)
+                    safe_text = html.escape(url)
+                    return f'<a href="{safe_href}" target="_blank" rel="noopener noreferrer">{safe_text}</a>{trailing}'
+                out.append(url_re.sub(repl, part))
+    return "".join(out)
+
+
 def generate_html_document(combined_md: str, project_info: dict, learning_dir: Path, missing_images: list[str]) -> str:
     from markdown_it import MarkdownIt
     from pygments.formatters import HtmlFormatter
@@ -292,6 +346,7 @@ def generate_html_document(combined_md: str, project_info: dict, learning_dir: P
     html_body = md.render(combined_md)
     html_body = transform_callouts(html_body)
     html_body = embed_images(html_body, learning_dir, learning_dir, missing_images)
+    html_body = autolink_bare_urls(html_body)
 
     formatter = HtmlFormatter(style="default")
     pygments_css = formatter.get_style_defs('.highlight')
@@ -707,17 +762,42 @@ def generate_html_document(combined_md: str, project_info: dict, learning_dir: P
       color: #991b1b;
     }}
 
-    /* Images */
-    .embedded-img {{
+    /* Clickable Links — Clean LTR Isolation in RTL Prose */
+    a {{
+      color: var(--primary-dark);
+      text-decoration: underline;
+      direction: ltr;
+      unicode-bidi: isolate;
+      word-break: break-word;
+      overflow-wrap: anywhere;
+    }}
+
+    /* Images & UML / ERD Diagrams — Always Fit on a Single A4 Page (Never Slice Across Pages) */
+    .embedded-img,
+    .diagram-block,
+    .uml-diagram,
+    .erd-diagram,
+    svg.diagram {{
       max-width: 100%;
+      width: auto;
       height: auto;
+      max-height: 225mm;
+      object-fit: contain;
       display: block;
-      margin: 14px auto;
+      margin: 12px auto;
       border-radius: 8px;
       border: 1px solid var(--border);
       box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
       break-inside: avoid;
       page-break-inside: avoid;
+    }}
+
+    .uml-class-card,
+    .erd-entity-card,
+    figure.diagram-figure {{
+      break-inside: avoid;
+      page-break-inside: avoid;
+      max-height: 235mm;
     }}
 
     hr {{
@@ -791,6 +871,17 @@ def generate_html_document(combined_md: str, project_info: dict, learning_dir: P
           if (measuredWidth > maxWidth) {{
             const scale = Math.max(0.45, (maxWidth - 6) / measuredWidth);
             table.style.zoom = scale.toFixed(3);
+          }}
+        }}
+
+        // Ensure UML / ERD diagrams and embedded images fit within a single A4 printable page height (never sliced across pages)
+        const A4_MAX_DIAGRAM_HEIGHT = 850; // ~225mm at 96 DPI (leaves room for chapter/section heading)
+        for (const diag of document.querySelectorAll('.diagram-block, .uml-diagram, .erd-diagram, .uml-class-card, .erd-entity-card, svg.diagram')) {{
+          diag.style.zoom = '';
+          const h = Math.ceil(diag.getBoundingClientRect().height);
+          if (h > A4_MAX_DIAGRAM_HEIGHT) {{
+            const scale = Math.max(0.45, (A4_MAX_DIAGRAM_HEIGHT - 6) / h);
+            diag.style.zoom = scale.toFixed(3);
           }}
         }}
       }}

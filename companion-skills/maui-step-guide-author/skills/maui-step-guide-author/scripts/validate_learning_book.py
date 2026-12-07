@@ -7,6 +7,9 @@ import argparse
 import json
 import re
 import sys
+import urllib.error
+import urllib.parse
+import urllib.request
 from pathlib import Path
 
 
@@ -53,6 +56,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--report", required=True, help="JSON validation report destination")
     parser.add_argument("--project-root", default="", help="Optional project root for screen-image and PDF freshness checks")
     parser.add_argument("--placeholder", action="append", default=[], help="Additional token that must not appear in final output")
+    parser.add_argument("--offline", "--skip-link-check", dest="offline", action="store_true", help="Skip live HTTP reachability checks for external links (syntax and clickable <a> checks still run)")
     return parser.parse_args()
 
 
@@ -314,6 +318,78 @@ def validate_html(html_path: Path) -> list[dict[str, object]]:
                 if (document.documentElement.scrollWidth > document.documentElement.clientWidth + 2) {
                     issues.push({ kind: 'document-overflow', message: 'The generated book is wider than the print viewport.' });
                 }
+
+                // UML / ERD diagram page-split prevention check (single A4 printable height ~= 994px; cap at 930px so no UML class or ERD slices across two pages; code blocks are allowed to span pages)
+                const A4_MAX_DIAGRAM_HEIGHT = 930;
+                for (const diag of document.querySelectorAll('img, svg, .diagram-block, .uml-diagram, .erd-diagram, .uml-class-card, .erd-entity-card')) {
+                    const rect = diag.getBoundingClientRect();
+                    if (rect.height > A4_MAX_DIAGRAM_HEIGHT) {
+                        const label = diag.getAttribute('alt') || diag.getAttribute('src') || diag.className || diag.tagName.toLowerCase();
+                        issues.push({
+                            kind: 'diagram-page-split-risk',
+                            message: `UML/ERD diagram or image exceeds single A4 page height (${Math.round(rect.height)}px > ${A4_MAX_DIAGRAM_HEIGHT}px) and will split across two pages: '${String(label).slice(0, 80)}'`,
+                        });
+                    }
+                    const style = getComputedStyle(diag);
+                    const isStructuredDiag = diag.matches('.diagram-block, .uml-diagram, .erd-diagram, .uml-class-card, .erd-entity-card');
+                    if (isStructuredDiag && style.breakInside !== 'avoid' && style.pageBreakInside !== 'avoid') {
+                        issues.push({
+                            kind: 'diagram-page-split-risk',
+                            message: `UML/ERD block lacks 'break-inside: avoid' and may split a class or entity across pages: '${diag.className}'`,
+                        });
+                    }
+                }
+
+                // Clickable links check: catch bare unlinked URLs in prose/tables outside <a>, <code>, <pre>, <script>, <style>
+                const bareUrlRe = /https?:\/\/[^\s<>"']+/g;
+                const reportedBareUrls = new Set();
+                if (document.body) {
+                    const textWalker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+                    let tNode;
+                    while ((tNode = textWalker.nextNode())) {
+                        const parent = tNode.parentElement;
+                        if (!parent || parent.closest('a, code, pre, script, style')) continue;
+                        const textVal = tNode.nodeValue || '';
+                        bareUrlRe.lastIndex = 0;
+                        let uMatch;
+                        while ((uMatch = bareUrlRe.exec(textVal)) !== null) {
+                            const rawUrl = uMatch[0];
+                            if (!reportedBareUrls.has(rawUrl)) {
+                                reportedBareUrls.add(rawUrl);
+                                issues.push({
+                                    kind: 'unlinked-bare-url',
+                                    message: `Bare URL is plain text instead of a clickable <a href> link: '${rawUrl}'`,
+                                });
+                            }
+                        }
+                    }
+                }
+
+                // Anchor link syntax validation
+                for (const anchor of document.querySelectorAll('a[href]')) {
+                    const href = (anchor.getAttribute('href') || '').trim();
+                    if (!href || href === '#') {
+                        issues.push({ kind: 'invalid-link', message: `Empty or placeholder anchor href: '${href}'` });
+                        continue;
+                    }
+                    if (/^https?:\/\//i.test(href)) {
+                        if (/\s/.test(href) || (href.endsWith(')') && !href.includes('('))) {
+                            issues.push({ kind: 'invalid-link', message: `Malformed external URL in <a href>: '${href}'` });
+                            continue;
+                        }
+                        try {
+                            const parsed = new URL(href);
+                            if (!parsed.hostname || !parsed.hostname.includes('.')) {
+                                if (parsed.hostname !== 'localhost') {
+                                    issues.push({ kind: 'invalid-link', message: `External URL missing valid host: '${href}'` });
+                                }
+                            }
+                        } catch {
+                            issues.push({ kind: 'invalid-link', message: `Unparseable URL in <a href>: '${href}'` });
+                        }
+                    }
+                }
+
                 return issues;
             }"""
         )
@@ -321,7 +397,53 @@ def validate_html(html_path: Path) -> list[dict[str, object]]:
     return issues
 
 
-def validate_pdf(pdf_path: Path, placeholders: tuple[str, ...]) -> list[dict[str, object]]:
+def validate_external_links(html_path: Path, offline: bool = False) -> list[dict[str, object]]:
+    """Verify external http(s):// <a href> URLs are syntactically valid and reachable when online."""
+    issues: list[dict[str, object]] = []
+    if not html_path.is_file():
+        return issues
+
+    html_text = html_path.read_text(encoding="utf-8", errors="ignore")
+    hrefs = sorted(set(re.findall(r'<a\b[^>]*\bhref\s*=\s*"(https?://[^"]+)"', html_text, re.IGNORECASE)))
+    if not hrefs or offline:
+        return issues
+
+    skip_hosts = {"localhost", "127.0.0.1", "0.0.0.0", "10.0.2.2", "example.com", "www.example.com"}
+    headers = {"User-Agent": "Mozilla/5.0 (compatible; MAUI-Learning-Book-Validator/1.5.8)"}
+
+    for url in hrefs:
+        parsed = urllib.parse.urlparse(url)
+        host = (parsed.hostname or "").lower()
+        if not host or host in skip_hosts or host.endswith(".local"):
+            continue
+        status_code: int | None = None
+        last_error: str | None = None
+        for method in ("HEAD", "GET"):
+            try:
+                req = urllib.request.Request(url, headers=headers, method=method)
+                with urllib.request.urlopen(req, timeout=4.0) as resp:
+                    status_code = getattr(resp, "status", 200)
+                    break
+            except urllib.error.HTTPError as http_err:
+                status_code = http_err.code
+                if method == "HEAD" and http_err.code in (403, 405, 501):
+                    continue
+                break
+            except Exception as err:
+                last_error = str(err)
+                break
+
+        if status_code is not None:
+            # 404 / 410 / 400 indicate broken URLs; 403 / 429 may be anti-bot gates on valid docs
+            if status_code in (400, 404, 410) or status_code >= 500:
+                issues.append({"kind": "broken-link", "message": f"External link returned HTTP {status_code}: {url}"})
+        elif last_error:
+            issues.append({"kind": "broken-link", "message": f"External link unreachable ({last_error}): {url}"})
+
+    return issues
+
+
+def validate_pdf(pdf_path: Path, placeholders: tuple[str, ...], html_path: Path | None = None) -> list[dict[str, object]]:
     try:
         try:
             import pymupdf as fitz
@@ -338,12 +460,18 @@ def validate_pdf(pdf_path: Path, placeholders: tuple[str, ...]) -> list[dict[str
     if document.page_count == 0:
         issues.append({"kind": "empty-pdf", "message": "The PDF has no pages."})
 
+    pdf_uri_links: set[str] = set()
     for index, page in enumerate(document, start=1):
         page_text = page.get_text("text")
         blocks = page.get_text("blocks")
         has_images = bool(page.get_images(full=True))
         if not page_text.strip() and not has_images:
             issues.append({"kind": "blank-page", "page": index, "message": "The page has no text or images."})
+
+        for link in page.get_links():
+            uri = link.get("uri")
+            if isinstance(uri, str) and uri.strip():
+                pdf_uri_links.add(uri.strip())
 
         for block in blocks:
             x0, y0, x1, y1, text, *_ = block
@@ -355,6 +483,18 @@ def validate_pdf(pdf_path: Path, placeholders: tuple[str, ...]) -> list[dict[str
                 issues.append({"kind": "placeholder", "page": index, "message": placeholder})
 
     document.close()
+
+    if html_path is not None and html_path.is_file():
+        html_text = html_path.read_text(encoding="utf-8", errors="ignore")
+        html_ext_links = set(re.findall(r'<a\b[^>]*\bhref\s*=\s*"(https?://[^"]+)"', html_text, re.IGNORECASE))
+        if html_ext_links and not pdf_uri_links:
+            issues.append(
+                {
+                    "kind": "pdf-missing-link-annotations",
+                    "message": "HTML contains external <a href> links, but the compiled PDF has zero clickable URI link annotations.",
+                }
+            )
+
     return issues
 
 
@@ -376,7 +516,8 @@ def main() -> int:
     report["issues"].extend(validate_screens_and_pdf_freshness(project_root, pdf_path))
     try:
         report["issues"].extend(validate_html(html_path))
-        report["issues"].extend(validate_pdf(pdf_path, tuple(DEFAULT_PLACEHOLDERS) + tuple(args.placeholder)))
+        report["issues"].extend(validate_external_links(html_path, offline=args.offline))
+        report["issues"].extend(validate_pdf(pdf_path, tuple(DEFAULT_PLACEHOLDERS) + tuple(args.placeholder), html_path=html_path))
     except RuntimeError as error:
         report["issues"].append({"kind": "dependency", "message": str(error)})
 
