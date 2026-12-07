@@ -124,6 +124,9 @@ Update the book index after adding a guide. Keep the book append-only when the p
 
 Before presenting a guide or book as complete, verify that:
 
+- every chapter/guide opens with the unified **"המטרה והזרימה"** section (what the user gets -> numbered step-by-step flow -> what we build in code);
+- **Explain Before Code (הסבר לפני קוד):** new concepts, types, interfaces, and attributes are always explained *before* presenting the code block that uses them (never drop unfamiliar C#/XAML types before explaining why they exist);
+- **Zero Internal Infrastructure Jargon or Raw `@startuml` in Student Guides:** student-facing guides and `MAUI-Learning-Book.md` must never leak internal agent/workflow infrastructure terms (`MAUI-Agent-Mode.json`, `maui-k12-baton-workflow`, `maui-step-guide-author`, `Workflow Stage:`, `Baton Stage`) or raw `@startuml` blocks;
 - the roadmap reflects the project's current state and the user's agreed end goal;
 - each code block maps to an actual source file and has a reason for its placement;
 - snapshots are present for visual blocks and clearly labelled as HTML models;

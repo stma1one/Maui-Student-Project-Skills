@@ -111,11 +111,23 @@ def detect_project_info(project_root: Path):
             csharp_map = {"11": "C# 15", "10": "C# 14", "9": "C# 13", "8": "C# 12"}
             csharp_version = csharp_map.get(major, "C#")
 
-    # 2. Scan real source files for architecture layers & XAML/Graphics usage
-    source_files = [
-        p for p in project_root.rglob("*")
-        if p.is_file() and p.suffix.lower() in {".cs", ".xaml"} and not is_excluded(p)
-    ]
+    # 2. Scan real source files strictly inside app_projects directories (excluding *.Tests so Fake*Service.cs never pollutes architecture detection)
+    scan_roots = [p.parent for p in app_projects] if app_projects else [project_root]
+    test_roots = [p.parent.resolve() for p in test_projects]
+
+    def is_in_test_project(path: Path) -> bool:
+        resolved = path.resolve()
+        return any(tr == resolved or tr in resolved.parents for tr in test_roots)
+
+    source_files: list[Path] = []
+    seen_sources: set[Path] = set()
+    for scan_root in scan_roots:
+        for p in scan_root.rglob("*"):
+            if p.is_file() and p.suffix.lower() in {".cs", ".xaml"} and not is_excluded(p) and not is_in_test_project(p):
+                rp = p.resolve()
+                if rp not in seen_sources:
+                    seen_sources.add(rp)
+                    source_files.append(p)
     has_xaml = any(p.suffix.lower() == ".xaml" for p in source_files)
     has_viewmodels = any(
         "viewmodels" in [part.lower() for part in p.relative_to(project_root).parts[:-1]]
@@ -173,7 +185,11 @@ def detect_project_info(project_root: Path):
     pkg_checks = [
         (r'Include\s*=\s*"sqlite-net-pcl"', "SQLite-net-pcl"),
         (r'Include\s*=\s*"SQLiteNetExtensions(?:\.Async)?"', "SQLiteNetExtensions"),
+        (r'Include\s*=\s*"Microsoft\.Extensions\.AI(?:\.[^"]*)?"', "Microsoft.Extensions.AI"),
         (r'Include\s*=\s*"Google\.GenAI"', "Google Gemini AI (Google.GenAI)"),
+        (r'Include\s*=\s*"OpenAI"', "OpenAI"),
+        (r'Include\s*=\s*"Anthropic"', "Anthropic"),
+        (r'Include\s*=\s*"OllamaSharp"', "OllamaSharp"),
         (r'Include\s*=\s*"Microsoft\.Maui\.Controls\.Maps"', "MAUI Maps"),
         (r'Include\s*=\s*"CommunityToolkit\.Maui"', "CommunityToolkit.Maui"),
         (r'Include\s*=\s*"[^"]*Firebase[^"]*"|Include\s*=\s*"Google\.Cloud\.Firestore"', "Firebase"),
@@ -280,8 +296,25 @@ def generate_html_document(combined_md: str, project_info: dict, learning_dir: P
     formatter = HtmlFormatter(style="default")
     pygments_css = formatter.get_style_defs('.highlight')
 
-    app_name = html.escape(str(project_info.get("app_name", "MAUI Application")))
-    app_label = html.escape(str(project_info.get("app_label", f"{project_info.get('app_name', 'MAUI Application')} (.NET MAUI)")))
+    app_name_raw = str(project_info.get("app_name", "MAUI Application"))
+    # Derive cover title from the document's first top-level # H1 (ignoring individual '# שיעור N' / '# Lesson N' headers)
+    extracted_h1 = ""
+    h1_match = re.search(r"^#\s+(.+)$", combined_md, re.MULTILINE)
+    if h1_match:
+        cand_h1 = h1_match.group(1).strip()
+        if not re.match(r"^(?:שיעור|Lesson)\s+\d+\b", cand_h1, re.IGNORECASE):
+            extracted_h1 = cand_h1
+
+    cover_title_raw = str(project_info.get("cover_title") or extracted_h1 or f"{app_name_raw} — MAUI Learning Book")
+    cover_subtitle_raw = str(
+        project_info.get("cover_subtitle")
+        or f"ספר הלמידה, הארכיטקטורה והפיתוח המודרך — {app_name_raw}"
+    )
+
+    app_name = html.escape(app_name_raw)
+    cover_title = html.escape(cover_title_raw)
+    cover_subtitle = html.escape(cover_subtitle_raw)
+    app_label = html.escape(str(project_info.get("app_label", f"{app_name_raw} (.NET MAUI)")))
     architecture = html.escape(str(project_info.get("architecture", ".NET MAUI")))
     technologies = html.escape(str(project_info.get("technologies", "C#, .NET MAUI")))
     school_year = html.escape(str(project_info.get("school_year", datetime.datetime.now().year)))
@@ -701,8 +734,8 @@ def generate_html_document(combined_md: str, project_info: dict, learning_dir: P
   <!-- Cover Page -->
   <div class="cover-page">
     <div class="cover-badge">תיעוד הנדסי ומדריך למידה מלא</div>
-    <div class="cover-title">MAUI Learning Book</div>
-    <div class="cover-subtitle">ספר הלמידה, הארכיטקטורה והפיתוח המודרך ב-.NET MAUI</div>
+    <div class="cover-title">{cover_title}</div>
+    <div class="cover-subtitle">{cover_subtitle}</div>
     <div class="cover-divider"></div>
     <div class="cover-meta">
       <p><strong>פרויקט יישום:</strong> {app_label}</p>
@@ -795,6 +828,8 @@ def main():
     parser = argparse.ArgumentParser(description="Generate MAUI Learning Book PDF.")
     parser.add_argument("--project-root", help="Path to MAUI repository root", default=None)
     parser.add_argument("--app-name", help="App name override", default=None)
+    parser.add_argument("--title", help="Optional cover title override", default=None)
+    parser.add_argument("--subtitle", help="Optional cover subtitle override", default=None)
     parser.add_argument("--architecture", help="Optional cover architecture override", default=None)
     parser.add_argument("--technologies", help="Optional cover technologies override", default=None)
     parser.add_argument("--school-year", help="Optional cover school year override", default=None)
@@ -818,6 +853,10 @@ def main():
     if args.app_name:
         project_info["app_name"] = args.app_name
         project_info["app_label"] = f"{args.app_name} (.NET MAUI)"
+    if args.title:
+        project_info["cover_title"] = args.title
+    if args.subtitle:
+        project_info["cover_subtitle"] = args.subtitle
     if args.architecture:
         project_info["architecture"] = args.architecture
     if args.technologies:

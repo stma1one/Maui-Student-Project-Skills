@@ -59,10 +59,10 @@ $rules = @(
         Source = 'https://googleapis.github.io/dotnet-genai/'
     },
     @{
-        Pattern = 'AIzaSy[A-Za-z0-9_-]{33}'
-        Name = 'Hardcoded Google Gemini API Key in source file'
+        Pattern = '(AIzaSy[A-Za-z0-9_-]{33}|sk-proj-[A-Za-z0-9_-]{20,}|sk-ant-[A-Za-z0-9_-]{20,})'
+        Name = 'Hardcoded AI Provider API Key in source file'
         Replacement = 'Load the API key from SecureStorage, user settings, or an uncommitted local configuration file'
-        Source = 'https://googleapis.github.io/dotnet-genai/'
+        Source = 'https://learn.microsoft.com/en-us/dotnet/ai/microsoft-extensions-ai'
     }
 )
 
@@ -248,16 +248,16 @@ if (-not $refMastered) {
     }
 }
 
-# Check AndroidManifest.xml for INTERNET permission when Google.GenAI is referenced
-$usesGoogleGenAi = $false
+# Check AndroidManifest.xml for INTERNET permission when AI SDKs are referenced
+$usesAiSdk = $false
 foreach ($csproj in $csprojFiles) {
     $xmlText = Get-Content -LiteralPath $csproj.FullName -Raw
-    if ($xmlText -match 'Google\.GenAI') {
-        $usesGoogleGenAi = $true
+    if ($xmlText -match 'Google\.GenAI|Microsoft\.Extensions\.AI|Include\s*=\s*"(OpenAI|Anthropic|OllamaSharp)"') {
+        $usesAiSdk = $true
         break
     }
 }
-if ($usesGoogleGenAi) {
+if ($usesAiSdk) {
     $manifests = Get-ChildItem -Path $ProjectRoot -Recurse -Filter "AndroidManifest.xml" -File -ErrorAction SilentlyContinue |
         Where-Object { $_.FullName -notmatch "[\\/](bin|obj|\.git|\.vs)[\\/]" }
     foreach ($mf in $manifests) {
@@ -265,8 +265,8 @@ if ($usesGoogleGenAi) {
         if ($mfText -notmatch 'android\.permission\.INTERNET') {
             $found = $true
             Write-Host "[REVIEW] Missing android.permission.INTERNET -> $($mf.FullName)" -ForegroundColor Yellow
-            Write-Host "  Replacement: Add <uses-permission android:name=`"android.permission.INTERNET`" /> to AndroidManifest.xml for Google.GenAI"
-            Write-Host "  Reference:   https://googleapis.github.io/dotnet-genai/"
+            Write-Host "  Replacement: Add <uses-permission android:name=`"android.permission.INTERNET`" /> to AndroidManifest.xml for AI API calls"
+            Write-Host "  Reference:   https://learn.microsoft.com/en-us/dotnet/ai/microsoft-extensions-ai"
         }
     }
 }

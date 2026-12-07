@@ -290,7 +290,7 @@ foreach ($csproj in $csprojFiles) {
 
 if ($anyActive) {
     foreach ($mp in $mauiPrograms) {
-        $mpTxt = Get-Content -LiteralPath $mp.FullName -Raw
+        $mpTxt = (Get-Content -LiteralPath $mp.FullName -Raw).TrimStart([char]0xFEFF)
         if ($mpTxt -match 'AddMauiDevFlowAgent') {
             $upg = [regex]::Replace($mpTxt, '(?m)^#if\s+DEBUG[ \t]*\r?\n([ \t]*using\s+Microsoft\.Maui\.DevFlow\.Agent;\s*\r?\n#endif)', "$devFlowIfGuard`n`$1")
             $upg = [regex]::Replace($upg, '(?m)^#if\s+DEBUG[ \t]*\r?\n([ \t]*builder\.AddMauiDevFlowAgent\(\s*\);\s*\r?\n#endif)', "$devFlowIfGuard`n`$1")

@@ -1,7 +1,7 @@
 # Package Manifest
 
 Package: MAUI K12 Baton Workflow Skill
-Version: 1.5.6
+Version: 1.5.7
 Status: classroom-ready
 
 ## Purpose
@@ -143,6 +143,13 @@ Learning/Diagrams/
 Scripts/*
 ```
 *(Note: `evals/` directories and `Set-Maui-Agent-Mode.*` instructor scripts are intentionally excluded from student project installations).*
+
+## 1.5.7 Release Notes (Microsoft.Extensions.AI Standard, DI Extension Methods, Explain-Before-Code Guides & BOM/Audit-DI Fixes)
+
+- **Unified AI Standard (`Microsoft.Extensions.AI` `IChatClient` + Minimal Abstraction):** Added `https://learn.microsoft.com/en-us/dotnet/ai/microsoft-extensions-ai` alongside `https://googleapis.github.io/dotnet-genai/` across `maui-specialist-guardrails.md`, `bagrut-5u-requirements.md`, `SKILL.md`, `project-template/AGENTS.md`, `Validate-Maui-Version.ps1/.sh`, `Validate-Maui-ObsoleteApis.ps1/.sh`, and `AI-And-External-Code-Attribution.md` (`Setup-Skills.ps1/.sh`). Maps Bagrut paths `AI-1` (`ChatResponseFormat.ForJsonSchema` / `GetResponseAsync<T>`), `AI-2` (`DataContent`), and `AI-3` (`.AsBuilder().UseFunctionInvocation().Build()` + `AIFunctionFactory.Create`) directly to `IChatClient` with minimal abstraction (registering `IChatClient` directly in `RegisterServices()` without forcing unnecessary factory/wrapper layers).
+- **Clean DI Extension Methods & `Audit-DI.ps1/.sh` Hardening:** Standardized DI registration on `MauiAppBuilder` extension methods (`builder.RegisterServices().RegisterViewModels().RegisterViews()`), updated `Audit-DI.ps1/.sh` to scan extension registration files (`this MauiAppBuilder` / `this IServiceCollection`), and excluded `static class`, `abstract class`, `enum`, `interface`, and `: Exception` types from false `[MISSING DI]` alerts.
+- **Explain-Before-Code Guides & Jargon Filtering:** Updated `maui-step-guide-author/SKILL.md`, `references/guide-template.md`, and `Validate-Learning-Book.py` (`validate_learning_book.py`) to require the unified `## המטרה והזרימה` opening, explain new types/concepts *before* code blocks, and block internal infrastructure terms (`MAUI-Agent-Mode.json`, `maui-k12-baton-workflow`, `@startuml`) from student guides/PDFs.
+- **Dynamic PDF Cover Upgrades & UTF-8 BOM Fix:** Upgraded `Generate-Learning-Book-Pdf.py` (`generate_book_pdf.py`) to derive `cover-title` from the document's `# H1`, detect `Microsoft.Extensions.AI`/`OpenAI`/`Anthropic`/`OllamaSharp`, and scope architecture scanning strictly to `app_projects` (ignoring `*.Tests` Fakes). Fixed UTF-8 BOM (`\uFEFF`) handling in `Ensure-Maui-DevFlow.py` (`ensure_maui_devflow.py`) and `Ensure-Maui-DevFlow.ps1`.
 
 ## 1.5.6 Release Notes (Dynamic Project-Aware PDF Cover Metadata)
 

@@ -170,7 +170,7 @@ DEVFLOW_PKGREF_LINE_RE = re.compile(
 
 
 def remove_csproj_devflow(csproj_path: pathlib.Path, dry_run: bool = False) -> str:
-    text = csproj_path.read_text(encoding="utf-8")
+    text = csproj_path.read_text(encoding="utf-8-sig")
     if "Microsoft.Maui.DevFlow.Agent" not in text:
         return f"[OK] Microsoft.Maui.DevFlow.Agent is not present in {csproj_path.name}"
 
@@ -192,7 +192,7 @@ def ensure_csproj_devflow(
     dry_run: bool = False,
 ) -> tuple[bool, str]:
     """Return (is_devflow_active_in_csproj, status_message)."""
-    text = csproj_path.read_text(encoding="utf-8")
+    text = csproj_path.read_text(encoding="utf-8-sig")
     is_compatible, tfm_summary = check_devflow_tfm_compatibility(text)
     if not is_compatible:
         return (
@@ -286,7 +286,7 @@ def find_maui_program_files(root: pathlib.Path) -> list[pathlib.Path]:
 
 
 def remove_maui_program_devflow(cs_path: pathlib.Path, dry_run: bool = False) -> str:
-    text = cs_path.read_text(encoding="utf-8")
+    text = cs_path.read_text(encoding="utf-8-sig")
     if "AddMauiDevFlowAgent" not in text and "Microsoft.Maui.DevFlow.Agent" not in text:
         return f"[OK] DevFlow registration is not present in {cs_path.name}"
 
@@ -306,7 +306,7 @@ def remove_maui_program_devflow(cs_path: pathlib.Path, dry_run: bool = False) ->
 
 
 def ensure_maui_program_devflow(cs_path: pathlib.Path, dry_run: bool = False) -> str:
-    text = cs_path.read_text(encoding="utf-8")
+    text = cs_path.read_text(encoding="utf-8-sig")
     if "AddMauiDevFlowAgent" in text:
         upgraded = re.sub(
             r"#if\s+DEBUG[ \t]*\r?\n([ \t]*using\s+Microsoft\.Maui\.DevFlow\.Agent;\s*\r?\n#endif)",

@@ -2,14 +2,23 @@
 
 Use this template as a structure, not as filler. Remove sections that do not help the current student, but never invent project facts to fill them. Write explanations in Hebrew while keeping code and technical identifiers in English.
 
+**Pedagogical Rules (Non-Negotiable):**
+- Always open with `## המטרה והזרימה` (what the user gets -> numbered step-by-step flow -> what we build in code).
+- **Explain Before Code:** Always introduce and explain new C#/XAML types, attributes, or patterns *before* showing the code block that uses them.
+- **Keep Guides Student-Facing:** Never mention internal agent infrastructure (`MAUI-Agent-Mode.json`, `maui-k12-baton-workflow`, `Baton Stage`, `Workflow Stage:`) or paste raw `@startuml` blocks inside student guides.
+
 ```markdown
 # <Feature or Screen> – <student-facing title>
 
-## מטרת הפרק / Chapter goal
+## המטרה והזרימה
 
-- **What the learner will see or be able to do:** <observable result>
-- **Current project facts:** <actual files, project names, and existing behavior>
-- **Why this is the next milestone:** <connection to the agreed end goal>
+- **מה המשתמש מקבל:** <observable result>
+- **הזרימה צעד אחר צעד:**
+  1. <step 1>
+  2. <step 2>
+  3. <step 3>
+- **מה בונים בקוד (עובדות הפרויקט הנוכחיות):** <actual files, project names, and existing behavior>
+- **למה זו אבן הדרך הבאה:** <connection to the agreed end goal>
 
 ## מיקום במפת הדרכים / Roadmap position
 
@@ -29,23 +38,19 @@ Use this template as a structure, not as filler. Remove sections that do not hel
 
 ## Block 1 – <small, meaningful name>
 
-### What changes
+### מושגים חדשים והסבר לפני הקוד (Explain before code)
 
-<One student-facing sentence.>
+<Explain every new type, attribute, interface, or pattern before showing the code block so the student understands why it exists.>
 
-### Where it belongs and why
+### איפה הקוד שייך ולמה (Where it belongs and why)
 
 `<actual file path>` – <View, ViewModel, Model, or Service rationale>.
 
-### Small code change
+### השינוי הקטן בקוד (Small code change)
 
 ```xml
 <!-- Include only this block. Mark unchanged context instead of pasting the whole file. -->
 ```
-
-### Why it works
-
-<Explain the layout, binding, state, command, or data-flow decision.>
 
 ![Block 1 HTML model](../Images/<ScreenName>-block1-<name>.png)
 

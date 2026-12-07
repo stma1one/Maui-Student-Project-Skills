@@ -50,15 +50,20 @@ function Compare-SemVer([string]$A, [string]$B) {
 }
 
 $minStableBaselines = @{
-    "google.genai"              = "2.2.0"
-    "xunit.v3"                  = "4.0.3"
-    "xunit.runner.visualstudio" = "4.0.1"
-    "microsoft.net.test.sdk"    = "18.12.0"
-    "coverlet.collector"        = "10.1.1"
-    "sqlite-net-pcl"            = "1.11.285"
-    "sqlitepclraw.bundle_green" = "2.1.11"
-    "sqlitenetextensions"       = "2.1.0"
-    "sqlitenetextensions.async" = "2.1.0"
+    "microsoft.extensions.ai"        = "11.0.1"
+    "microsoft.extensions.ai.openai" = "11.0.1"
+    "google.genai"                   = "2.2.0"
+    "openai"                         = "2.15.0"
+    "anthropic"                      = "13.17.0"
+    "ollamasharp"                    = "5.5.2"
+    "xunit.v3"                       = "4.0.3"
+    "xunit.runner.visualstudio"      = "4.0.1"
+    "microsoft.net.test.sdk"         = "18.12.0"
+    "coverlet.collector"             = "10.1.1"
+    "sqlite-net-pcl"                 = "1.11.285"
+    "sqlitepclraw.bundle_green"      = "2.1.11"
+    "sqlitenetextensions"            = "2.1.0"
+    "sqlitenetextensions.async"      = "2.1.0"
 }
 
 $previewAllowedPackages = @("microsoft.maui.devflow.agent", "microsoft.maui.devflow")

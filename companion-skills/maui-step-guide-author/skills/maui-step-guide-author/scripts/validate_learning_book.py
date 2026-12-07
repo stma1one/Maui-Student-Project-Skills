@@ -39,6 +39,10 @@ DEFAULT_PLACEHOLDERS = (
     "<a safe extension with a verification criterion>",
     "<official documentation used for a high-friction API or code/control>",
     "TODO: replace",
+    "MAUI-Agent-Mode.json",
+    "maui-k12-baton-workflow",
+    "maui-step-guide-author",
+    "@startuml",
 )
 
 

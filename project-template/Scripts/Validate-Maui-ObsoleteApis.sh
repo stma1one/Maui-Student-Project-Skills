@@ -72,10 +72,10 @@ check_rule '\bnew[[:space:]]+Client[[:space:]]*\([^)]*vertexai[[:space:]]*:[[:sp
     'Use new Client(apiKey: apiKey) with Gemini Developer API on .NET MAUI Android/iOS (Vertex AI ADC is not supported on mobile devices)' \
     'https://googleapis.github.io/dotnet-genai/'
 
-check_rule 'AIzaSy[A-Za-z0-9_-]{33}' \
-    'Hardcoded Google Gemini API Key in source file' \
+check_rule '(AIzaSy[A-Za-z0-9_-]{33}|sk-proj-[A-Za-z0-9_-]{20,}|sk-ant-[A-Za-z0-9_-]{20,})' \
+    'Hardcoded AI Provider API Key in source file' \
     'Load the API key from SecureStorage, user settings, or an uncommitted local configuration file' \
-    'https://googleapis.github.io/dotnet-genai/'
+    'https://learn.microsoft.com/en-us/dotnet/ai/microsoft-extensions-ai'
 
 # Check Microsoft.Maui.DevFlow Debug-only isolation in .csproj and MauiProgram.cs
 # Uses Python when available, and a built-in POSIX awk validator when Python is absent (never skips silently!)

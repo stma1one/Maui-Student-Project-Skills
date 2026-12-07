@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string]$Root = (Split-Path -Parent $PSScriptRoot),
     [switch]$Upgrade,
     [Alias("NoDevFlow")]
@@ -386,6 +386,7 @@ Write-FileIfMissing (Join-Path $Root "Learning\AI-And-External-Code-Attribution.
 8. Microsoft. (2026). *.NET MAUI Graphics (`Microsoft.Maui.Graphics`) documentation*. Microsoft Learn. https://learn.microsoft.com/en-us/dotnet/maui/user-interface/graphics/?view=net-maui-10.0
 9. Microsoft. (2026). *.NET MAUI GraphicsView control documentation*. Microsoft Learn. https://learn.microsoft.com/en-us/dotnet/maui/user-interface/controls/graphicsview?view=net-maui-10.0
 10. Microsoft. (2026). *Draw graphical objects in .NET MAUI (`ICanvas`)*. Microsoft Learn. https://learn.microsoft.com/en-us/dotnet/maui/user-interface/graphics/draw?view=net-maui-10.0
+11. Microsoft. (2026). *Microsoft.Extensions.AI (`IChatClient`) documentation*. Microsoft Learn. https://learn.microsoft.com/en-us/dotnet/ai/microsoft-extensions-ai
 '@
 
 function Sync-SkillIfPresent([string]$Source, [string]$Destination) {

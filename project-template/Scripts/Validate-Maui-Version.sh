@@ -46,7 +46,12 @@ import json, pathlib, re, sys, urllib.request
 root = pathlib.Path(sys.argv[1]).resolve()
 excluded = {".git", ".vs", "bin", "obj", ".agents", "project-template", "companion-skills", "skills"}
 baselines = {
+    "microsoft.extensions.ai": "11.0.1",
+    "microsoft.extensions.ai.openai": "11.0.1",
     "google.genai": "2.2.0",
+    "openai": "2.15.0",
+    "anthropic": "13.17.0",
+    "ollamasharp": "5.5.2",
     "xunit.v3": "4.0.3",
     "xunit.runner.visualstudio": "4.0.1",
     "microsoft.net.test.sdk": "18.12.0",

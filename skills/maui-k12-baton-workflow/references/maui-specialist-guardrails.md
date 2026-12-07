@@ -17,6 +17,14 @@ Read this reference during `PLANNING_COACH`, `EXECUTION_AGENT`, `CODE_LEARNING_R
   - Service: data access, APIs, persistence, platform operations.
   - Model: data representation.
 - Prefer constructor dependency injection. Never instantiate services (`new SomeService()`) inside ViewModels.
+- Register Services, ViewModels, and Pages in DI using clean `MauiAppBuilder` extension methods (`RegisterServices()`, `RegisterViewModels()`, `RegisterViews()`) called from `MauiProgram.CreateMauiApp()` — keeping `CreateMauiApp()` short and readable rather than crowding it with dozens of inline `builder.Services.Add*` lines:
+  ```csharp
+  builder
+      .UseMauiApp<App>()
+      .RegisterServices()
+      .RegisterViewModels()
+      .RegisterViews();
+  ```
 - Do not perform network, database, or file work in constructors. Use an explicit async lifecycle method (such as `InitializeAsync()` invoked from page lifecycle) with loading/error handling.
 - Avoid `.Result` and `.Wait()`.
 - Use `async Task` for async work; reserve `async void` for required event handlers.
@@ -46,35 +54,43 @@ However, you MUST actively query official documentation (Microsoft Learn for MAU
    - When using `Map` (`Microsoft.Maui.Controls.Maps` — https://learn.microsoft.com/en-us/dotnet/maui/user-interface/controls/map?view=net-maui-10.0 and Google Maps Android API Key setup in Hebrew: https://developers.google.com/maps/documentation/android-sdk/get-api-key?hl=he), 2D Graphics and Canvas (`Microsoft.Maui.Graphics` / `GraphicsView` / `ICanvas` — https://learn.microsoft.com/en-us/dotnet/maui/user-interface/graphics/?view=net-maui-10.0, https://learn.microsoft.com/en-us/dotnet/maui/user-interface/controls/graphicsview?view=net-maui-10.0, and https://learn.microsoft.com/en-us/dotnet/maui/user-interface/graphics/draw?view=net-maui-10.0), `WebView`, `MediaPicker`, `Geolocation`, `Permissions`, or native hardware controls.
    - Purpose: Ensure correct MAUI-specific XAML controls, `.UseMauiMaps()` builder registration, Android manifest metadata/permissions, `IDrawable` lifecycle, and native drawing methods are used (not Web or standard desktop idioms).
 3. **Cloud, AI & Third-Party SDK Integration**:
-   - **Google AI / Gemini API (Single Source of Truth):** When integrating Google Gemini / Generative AI in .NET MAUI, use **https://googleapis.github.io/dotnet-genai/** (the official `Google.GenAI` .NET SDK) as the authoritative source of truth.
+   - **Unified .NET AI Abstraction & Google Gemini SDK (Single Sources of Truth):** Use **https://learn.microsoft.com/en-us/dotnet/ai/microsoft-extensions-ai** (`Microsoft.Extensions.AI` / `IChatClient`) together with **https://googleapis.github.io/dotnet-genai/** (`Google.GenAI`, default provider) as the authoritative sources of truth for AI in .NET MAUI.
    - When integrating Firebase, Firestore, Authentication providers, or Azure services in a MAUI client.
-   - Purpose: Verify current recommended mobile/.NET SDK architecture, initialization hooks, structured output (`GenerateContentConfig`), and credentials handling.
+   - Purpose: Verify current recommended mobile/.NET SDK architecture, initialization hooks, structured output (`ChatResponseFormat.ForJsonSchema` / `GenerateContentConfig`), and credentials handling.
 4. **Platform Crash / Native Diagnostics**:
    - When encountering native symbol collisions, P/Invoke failures, or platform sandbox exceptions.
 
-## Approved Google AI / Gemini .NET SDK (`Google.GenAI` — Single Source of Truth)
+## Unified AI Integration (`Microsoft.Extensions.AI` + `Google.GenAI` — Single Source of Truth)
 
-When a student project integrates Google AI / Gemini (for example, to fulfill Ministry of Education 5-unit Bagrut Section 5 paths `AI-1`, `AI-2`, or `AI-3`):
+When a student project integrates Generative AI / LLMs (for example, to fulfill Ministry of Education 5-unit Bagrut Section 5 paths `AI-1`, `AI-2`, or `AI-3`):
 
-- **Authoritative Documentation (Single Source of Truth):** **https://googleapis.github.io/dotnet-genai/**
-- **Approved NuGet Package:** **`Google.GenAI`** (**latest Stable version**, `>= 2.2.0`, installed via `dotnet add package Google.GenAI`). Do not use deprecated/unofficial legacy wrappers or raw unstructured REST calls when `Google.GenAI` is applicable.
-- **Architecture, Mobile Android Rules & Implementation Guidelines:**
-  - **Dedicated Service Layer (`Services/`):** Encapsulate all `Google.GenAI` calls inside a dedicated Service class implementing an interface (e.g., `IGeminiAiService` / `GeminiAiService`), injected into ViewModels via constructor DI. Never call `Google.GenAI.Client` directly from a View or ViewModel.
+- **Authoritative Documentation (Single Sources of Truth):**
+  1. **Microsoft.Extensions.AI (`IChatClient`):** **https://learn.microsoft.com/en-us/dotnet/ai/microsoft-extensions-ai**
+  2. **Official Google GenAI .NET SDK (`Google.GenAI`):** **https://googleapis.github.io/dotnet-genai/**
+- **Approved NuGet Packages (Latest Stable Versions):**
+  - Core abstraction: **`Microsoft.Extensions.AI`** (`>= 11.0.1`)
+  - Provider package (choose one; **`Google.GenAI`** is the default classroom provider):
+    - **`Google.GenAI`** (`>= 2.2.0`, built-in `.AsIChatClient("gemini-2.5-flash")`) — default
+    - **`OpenAI`** (`>= 2.15.0`) + **`Microsoft.Extensions.AI.OpenAI`** (`>= 11.0.1`)
+    - **`Anthropic`** (`>= 13.17.0`)
+    - **`OllamaSharp`** (`>= 5.5.2`) — for local/LAN model servers only (note: on Android emulator use `http://10.0.2.2:11434` rather than `localhost`).
+- **Minimal-Abstraction Architecture, Mobile Android Rules & Implementation Guidelines:**
+  - **Keep Abstraction Minimal (No Over-Engineering):** Register `IChatClient` directly inside `RegisterServices()` (e.g., `builder.Services.AddSingleton<IChatClient>(...)` wrapping `new Client(apiKey: apiKey).AsIChatClient("gemini-2.5-flash")`) and inject `IChatClient` into a single domain AI service (`IGeminiAiService` / `IAiService` in `Services/`), which is injected into ViewModels via constructor DI. Do **not** add extra wrapper layers (`IChatClientFactory` + `IApiKeyService` + `ISecureStorage` wrappers) unless the app genuinely requires switching providers or changing API keys dynamically at runtime.
   - **Mobile Authentication (`apiKey` Only — Never `vertexai: true` on Android/iOS):**
-    - On mobile devices (.NET MAUI Android/iOS), always initialize `var client = new Client(apiKey: apiKey);` using a Gemini Developer API key loaded from `SecureStorage`, user settings, or a git-ignored local config.
+    - On mobile devices (.NET MAUI Android/iOS), always load the API key from `SecureStorage`, user settings, or a git-ignored local config and initialize `new Client(apiKey: apiKey).AsIChatClient("gemini-2.5-flash")`.
     - **Never** pass `vertexai: true` in a mobile MAUI client (Vertex AI relies on server Application Default Credentials / local gcloud files that do not exist on Android and fail at runtime).
-    - **Never** commit a hardcoded real Google API key (`AIzaSy...`) into source control.
+    - **Never** commit a hardcoded real API key (`AIzaSy...`, `sk-proj-...`, `sk-ant-...`) into source control.
   - **Android `INTERNET` Permission (`Platforms/Android/AndroidManifest.xml`):**
     - Verify that `Platforms/Android/AndroidManifest.xml` includes `<uses-permission android:name="android.permission.INTERNET" />`.
-  - **Official SDK Call Patterns (https://googleapis.github.io/dotnet-genai/):**
-    - Call `await client.Models.GenerateContentAsync(model: "gemini-2.5-flash", contents: ..., config: ...);`.
-    - For **`AI-1` (Structured Output / JSON Schema)**: configure `GenerateContentConfig` with `ResponseMimeType = "application/json"` and `ResponseSchema` (or `ResponseJsonSchema`), then deserialize (`JsonSerializer.Deserialize<T>()`) into strongly-typed C# domain models integrated into app logic/SQLite.
-    - For **`AI-3` (Runtime AI Agent / Function Calling)**: configure `GenerateContentConfig` with `Tools` declarations and invoke internal C# service methods based on the returned function calls.
-- **Unit Testing `Google.GenAI` in `xunit.v3` (Student & Agent Testing Plan):**
-  - Never make live network calls to Google Gemini inside `xunit.v3` unit tests (`<AppName>.Tests`).
+  - **Mapping Bagrut Section 5 Paths Directly to `IChatClient`:**
+    - **`AI-1` (Structured Output / JSON Schema):** Use `ChatResponseFormat.ForJsonSchema(...)` / `chatClient.GetResponseAsync<T>(...)` (or `Google.GenAI` `GenerateContentConfig` with `ResponseMimeType = "application/json"`), deserializing into strongly-typed C# models integrated into app logic/SQLite.
+    - **`AI-2` (Multimodal — Image / Audio / Video):** Attach `new DataContent(bytes, mimeType)` inside a `ChatMessage` and process the structured result in app state.
+    - **`AI-3` (Runtime AI Agent / Tool Calling):** Wrap `IChatClient` with `.AsBuilder().UseFunctionInvocation().Build()` and expose C# service methods via `AIFunctionFactory.Create(...)`.
+- **Unit Testing AI Services in `xunit.v3` (Student & Agent Testing Plan):**
+  - Never make live network calls to an LLM API inside `xunit.v3` unit tests (`<AppName>.Tests`).
   - Instead, teach and implement two complementary unit-test patterns:
-    1. **ViewModel Tests with a Fake AI Service (`FakeGeminiAiService : IGeminiAiService`):** Test how the `ViewModel` handles `IsLoading`, `CanExecute`, valid structured AI results, and exception/error recovery when the AI service succeeds or throws.
-    2. **Service JSON-Schema Parsing Tests (`ParseStructuredResponse(string rawJson)`):** Separate the JSON deserialization/validation logic into a public or internal testable method on the AI Service so `xunit.v3` tests verify valid JSON deserialization, missing required fields, and malformed JSON handling without needing an active internet connection or API key.
+    1. **ViewModel Tests with a Fake AI Service (`FakeAiService : IAiService`) or Fake `IChatClient`:** Test how the `ViewModel` handles `IsLoading`, `CanExecute`, valid structured AI results, and exception/error recovery when the AI service succeeds or throws.
+    2. **Service JSON-Schema Parsing / Validation Tests (`ParseStructuredResponse(string rawJson)`):** Separate JSON deserialization/validation logic into a pure testable method on the AI Service so `xunit.v3` tests verify valid deserialization, missing required fields, and malformed JSON offline without an API key.
 
 ## Approved SQLite Stack & Latest-Stable NuGet Policy (Non-Negotiable)
 

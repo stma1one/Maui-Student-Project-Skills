@@ -248,9 +248,9 @@ def validate_package_manifests(repo_root: Path) -> list[str]:
         mtext = manifest_path.read_text(encoding="utf-8")
         if "__pycache__" in mtext or ".pyc" in mtext:
             errors.append("PACKAGE-MANIFEST.md contains forbidden __pycache__ / .pyc entries.")
-        if "Version: 1.5.6" not in mtext:
-            errors.append("PACKAGE-MANIFEST.md must declare 'Version: 1.5.6'.")
-        for rel_ver in ("1.5.6 Release Notes", "1.5.5 Release Notes", "1.5.4 Release Notes", "1.5.3 Release Notes", "1.5.2 Release Notes", "1.5.1 Release Notes", "1.5.0 Release Notes", "1.4.1 Release Notes", "1.4.0 Release Notes", "1.3.0 Release Notes", "1.2.0 Release Notes"):
+        if "Version: 1.5.7" not in mtext:
+            errors.append("PACKAGE-MANIFEST.md must declare 'Version: 1.5.7'.")
+        for rel_ver in ("1.5.7 Release Notes", "1.5.6 Release Notes", "1.5.5 Release Notes", "1.5.4 Release Notes", "1.5.3 Release Notes", "1.5.2 Release Notes", "1.5.1 Release Notes", "1.5.0 Release Notes", "1.4.1 Release Notes", "1.4.0 Release Notes", "1.3.0 Release Notes", "1.2.0 Release Notes"):
             if rel_ver not in mtext:
                 errors.append(f"PACKAGE-MANIFEST.md is missing section '{rel_ver}'.")
         if "Vanilla C# MVVM Policy" not in mtext:
@@ -282,14 +282,14 @@ def validate_package_manifests(repo_root: Path) -> list[str]:
         cff_text = cff_path.read_text(encoding="utf-8")
         if "cff-version: 1.2.0" not in cff_text:
             errors.append("CITATION.cff must declare 'cff-version: 1.2.0'.")
-        if "version: 1.5.6" not in cff_text:
-            errors.append("CITATION.cff must declare 'version: 1.5.6'.")
+        if "version: 1.5.7" not in cff_text:
+            errors.append("CITATION.cff must declare 'version: 1.5.7'.")
 
     readme_path = repo_root / "README.md"
     if readme_path.is_file():
         rtext = readme_path.read_text(encoding="utf-8")
-        if "(v1.5.6)" not in rtext:
-            errors.append("README.md must reference package version '(v1.5.6)'.")
+        if "(v1.5.7)" not in rtext:
+            errors.append("README.md must reference package version '(v1.5.7)'.")
 
     comp_root = repo_root / "companion-skills/maui-step-guide-author"
     comp_manifest_path = comp_root / "PACKAGE-MANIFEST.md"
@@ -300,8 +300,8 @@ def validate_package_manifests(repo_root: Path) -> list[str]:
             if p.is_file() and "__pycache__" not in p.as_posix() and not p.name.endswith(".pyc")
         )
         ctext = comp_manifest_path.read_text(encoding="utf-8")
-        if "Version: 1.5.6" not in ctext:
-            errors.append("companion PACKAGE-MANIFEST.md must declare 'Version: 1.5.6'.")
+        if "Version: 1.5.7" not in ctext:
+            errors.append("companion PACKAGE-MANIFEST.md must declare 'Version: 1.5.7'.")
         c_inv = re.search(r"## Included Files\s*```text\n(?P<block>.*?)```", ctext, re.DOTALL)
         if not c_inv:
             errors.append("companion PACKAGE-MANIFEST.md missing '## Included Files' text block.")
@@ -742,11 +742,11 @@ def validate_install_and_compliance_scripts(repo_root: Path) -> list[str]:
             if (clip_out / "WideFlow-overview.png").exists():
                 errors.append("Capture-Mockup-Blocks.py saved a clipped WideFlow-overview.png despite Clipping Guard failure!")
 
-            # 8. Dynamic PDF cover metadata regression test (no hardcoded SQLite / Repository / xUnit when absent)
+            # 8. Dynamic PDF cover metadata regression test (no hardcoded SQLite / Repository / xUnit when absent, ignores *.Tests Fakes, derives H1 title)
             cover_dir = tmp_path / "cover_meta_eval"
             (cover_dir / "MauiAiApp/ViewModels").mkdir(parents=True, exist_ok=True)
-            (cover_dir / "MauiAiApp/Services").mkdir(parents=True, exist_ok=True)
             (cover_dir / "MauiAiApp/Views").mkdir(parents=True, exist_ok=True)
+            (cover_dir / "MauiAiApp.Tests/Fakes").mkdir(parents=True, exist_ok=True)
             (cover_dir / "MauiAiApp/MauiAiApp.csproj").write_text(
                 '<Project Sdk="Microsoft.NET.Sdk">\n'
                 '  <PropertyGroup>\n'
@@ -754,22 +754,76 @@ def validate_install_and_compliance_scripts(repo_root: Path) -> list[str]:
                 '    <UseMaui>true</UseMaui>\n'
                 '  </PropertyGroup>\n'
                 '  <ItemGroup>\n'
+                '    <PackageReference Include="Microsoft.Extensions.AI" Version="11.0.1" />\n'
                 '    <PackageReference Include="Google.GenAI" Version="2.2.0" />\n'
                 '  </ItemGroup>\n'
                 '</Project>\n',
                 encoding="utf-8",
             )
+            (cover_dir / "MauiAiApp.Tests/MauiAiApp.Tests.csproj").write_text(
+                '<Project Sdk="Microsoft.NET.Sdk">\n  <ItemGroup><PackageReference Include="xunit.v3" Version="4.0.3" /></ItemGroup>\n</Project>\n',
+                encoding="utf-8",
+            )
             (cover_dir / "MauiAiApp/ViewModels/ChatViewModel.cs").write_text("public class ChatViewModel {}\n", encoding="utf-8")
-            (cover_dir / "MauiAiApp/Services/GeminiService.cs").write_text("public class GeminiService {}\n", encoding="utf-8")
             (cover_dir / "MauiAiApp/Views/ChatPage.xaml").write_text("<ContentPage />\n", encoding="utf-8")
+            # FakeService ONLY inside *.Tests MUST NOT cause app architecture to report Service Layer
+            (cover_dir / "MauiAiApp.Tests/Fakes/FakeGeminiService.cs").write_text("public class FakeGeminiService {}\n", encoding="utf-8")
             detected = gen_mod.detect_project_info(cover_dir)
-            cover_html = gen_mod.generate_html_document("# בדיקת שער", detected, cover_dir, [])
-            for forbidden_tok in ("SQLite", "Repository", "xUnit", "C# 12"):
+            cover_html = gen_mod.generate_html_document("# מדריך אפליקציית הבינה המלאכותית\n\nתוכן", detected, cover_dir, [])
+            for forbidden_tok in ("SQLite", "Repository", "Service Layer", "C# 12"):
                 if forbidden_tok in cover_html:
-                    errors.append(f"Generate-Learning-Book-Pdf.py leaked hardcoded '{forbidden_tok}' into cover page for a Google.GenAI-only project!")
-            for required_tok in ("MauiAiApp (.NET MAUI)", "MVVM, Service Layer", "C# 14", ".NET 10", "Google Gemini AI (Google.GenAI)"):
+                    errors.append(f"Generate-Learning-Book-Pdf.py leaked '{forbidden_tok}' into cover page! Got: {detected}")
+            for required_tok in ("מדריך אפליקציית הבינה המלאכותית", "MauiAiApp (.NET MAUI)", "C# 14", ".NET 10", "Microsoft.Extensions.AI", "Google Gemini AI (Google.GenAI)", "xUnit v3"):
                 if required_tok not in cover_html:
                     errors.append(f"Generate-Learning-Book-Pdf.py missing dynamically detected '{required_tok}' on cover page! Got: {detected}")
+
+            # 9. UTF-8 BOM regression test for Ensure-Maui-DevFlow.py
+            bom_dir = tmp_path / "bom_devflow_eval"
+            bom_dir.mkdir(parents=True, exist_ok=True)
+            (bom_dir / "BomApp.csproj").write_text(
+                '<Project Sdk="Microsoft.NET.Sdk">\n  <PropertyGroup>\n    <TargetFrameworks>net10.0-android</TargetFrameworks>\n    <UseMaui>true</UseMaui>\n  </PropertyGroup>\n</Project>\n',
+                encoding="utf-8-sig",
+            )
+            bom_mp = bom_dir / "MauiProgram.cs"
+            bom_mp.write_text(
+                "using Microsoft.Extensions.Logging;\npublic static class MauiProgram {\n    public static MauiApp CreateMauiApp() {\n        var builder = MauiApp.CreateBuilder();\n        return builder.Build();\n    }\n}\n",
+                encoding="utf-8-sig",
+            )
+            res_bom = subprocess.run([sys.executable, str(ensure_py), "--project-root", str(bom_dir), "--skip-cli", "--offline"], capture_output=True, text=True)
+            if res_bom.returncode != 0:
+                errors.append(f"Ensure-Maui-DevFlow.py failed on UTF-8 BOM MauiProgram.cs: {res_bom.stdout} {res_bom.stderr}")
+            else:
+                bom_out = bom_mp.read_text(encoding="utf-8")
+                if "\ufeff" in bom_out:
+                    errors.append("Ensure-Maui-DevFlow.py left a UTF-8 BOM (\\uFEFF) inside MauiProgram.cs!")
+
+            # 10. Audit-DI regression test (RegisterServices/RegisterViewModels extensions + static class / Exception exclusion)
+            pwsh_bin = shutil.which("powershell.exe") or shutil.which("pwsh")
+            if pwsh_bin:
+                di_dir = tmp_path / "di_ext_eval"
+                (di_dir / "Services").mkdir(parents=True, exist_ok=True)
+                (di_dir / "ViewModels").mkdir(parents=True, exist_ok=True)
+                (di_dir / "Extensions").mkdir(parents=True, exist_ok=True)
+                (di_dir / "MauiProgram.cs").write_text(
+                    "public static class MauiProgram {\n    public static MauiApp CreateMauiApp() {\n        var builder = MauiApp.CreateBuilder();\n        builder.RegisterServices().RegisterViewModels();\n        return builder.Build();\n    }\n}\n",
+                    encoding="utf-8",
+                )
+                (di_dir / "Extensions/MauiAppBuilderExtensions.cs").write_text(
+                    "public static class MauiAppBuilderExtensions {\n    public static MauiAppBuilder RegisterServices(this MauiAppBuilder builder) {\n        builder.Services.AddSingleton<ChatService>();\n        return builder;\n    }\n    public static MauiAppBuilder RegisterViewModels(this MauiAppBuilder builder) {\n        builder.Services.AddTransient<ChatViewModel>();\n        return builder;\n    }\n}\n",
+                    encoding="utf-8",
+                )
+                (di_dir / "Services/ChatService.cs").write_text("public class ChatService {}\n", encoding="utf-8")
+                (di_dir / "Services/PromptHelper.cs").write_text("public static class PromptHelper {}\n", encoding="utf-8")
+                (di_dir / "Services/AiProviderException.cs").write_text("public class AiProviderException : Exception {}\n", encoding="utf-8")
+                (di_dir / "ViewModels/ChatViewModel.cs").write_text("public class ChatViewModel {}\n", encoding="utf-8")
+                audit_di_ps1 = repo_root / "project-template/Scripts/Audit-DI.ps1"
+                res_di = subprocess.run(
+                    [pwsh_bin, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(audit_di_ps1), "-ProjectRoot", str(di_dir)],
+                    capture_output=True,
+                    text=True,
+                )
+                if res_di.returncode != 0:
+                    errors.append(f"Audit-DI.ps1 failed on RegisterServices()/RegisterViewModels() + static/Exception exclusion: {res_di.stdout} {res_di.stderr}")
 
     return errors
 
