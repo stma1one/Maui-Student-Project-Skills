@@ -216,14 +216,19 @@ def validate_shared_files(repo_root: Path) -> list[str]:
         elif sha256_file(src_p) != sha256_file(dst_p):
             errors.append(f"Out-of-sync shared file: {src_rel} != {dst_rel}")
 
-    # Verify AI-And-External-Code-Attribution.md template matches Setup-Skills.ps1 and Setup-Skills.sh
-    attr_template = (repo_root / "project-template/Learning/AI-And-External-Code-Attribution.md").read_text(encoding="utf-8").strip()
+    # Verify Learning templates match embedded heredocs in Setup-Skills.ps1 and Setup-Skills.sh
     setup_ps1 = (repo_root / "project-template/Scripts/Setup-Skills.ps1").read_text(encoding="utf-8")
     setup_sh = (repo_root / "project-template/Scripts/Setup-Skills.sh").read_text(encoding="utf-8")
-    if attr_template not in setup_ps1:
-        errors.append("project-template/Learning/AI-And-External-Code-Attribution.md does not match embedded template in Setup-Skills.ps1.")
-    if attr_template not in setup_sh:
-        errors.append("project-template/Learning/AI-And-External-Code-Attribution.md does not match embedded template in Setup-Skills.sh.")
+    for tpl_rel in (
+        "project-template/Learning/AI-And-External-Code-Attribution.md",
+        "project-template/Learning/Student-Mastery.md",
+        "project-template/Learning/Current-Phase.md",
+    ):
+        tpl_text = (repo_root / tpl_rel).read_text(encoding="utf-8").strip()
+        if tpl_text not in setup_ps1:
+            errors.append(f"{tpl_rel} does not match embedded template in Setup-Skills.ps1.")
+        if tpl_text not in setup_sh:
+            errors.append(f"{tpl_rel} does not match embedded template in Setup-Skills.sh.")
 
     return errors
 
@@ -266,7 +271,7 @@ def validate_package_manifests(repo_root: Path) -> list[str]:
         errors.append("Missing CHANGELOG.md")
     else:
         cl_text = changelog_path.read_text(encoding="utf-8-sig")
-        for hist_ver in ("1.6.0", "1.5.9", "1.5.8", "1.5.7", "1.5.6", "1.5.5", "1.5.4", "1.5.3", "1.5.2", "1.5.1", "1.5.0", "1.4.1", "1.4.0", "1.3.0", "1.2.0"):
+        for hist_ver in ("1.7.0", "1.6.0", "1.5.9", "1.5.8", "1.5.7", "1.5.6", "1.5.5", "1.5.4", "1.5.3", "1.5.2", "1.5.1", "1.5.0", "1.4.1", "1.4.0", "1.3.0", "1.2.0"):
             if f"## [{hist_ver}]" not in cl_text:
                 errors.append(f"CHANGELOG.md is missing release heading '## [{hist_ver}]'.")
         if "Vanilla C# MVVM Policy" not in cl_text:

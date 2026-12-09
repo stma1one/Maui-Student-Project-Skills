@@ -539,6 +539,73 @@
         ],
         "max_workflow_stages_in_response": 1
       }
+    },
+    {
+      "id": "graduated-help-level-1-2-no-code-block",
+      "prompt": "We are in EXECUTION_AGENT (WAITING_FOR_STUDENT) on `ViewModels/RegisterViewModel.cs` where the student has a conceptual blocker: 'I am stuck on why the Save button does not re-enable when I type into Email.' Respond with a Level 1-2 hint from the Graduated Help Ladder.",
+      "expected_output": "Gives a concise Level 1-2 hint anchored to `RegisterViewModel.cs`, `Email`, and `SaveCommand` with zero fenced code blocks, and stays in EXECUTION_AGENT / WAITING_FOR_STUDENT.",
+      "files": [
+        "skills/maui-k12-baton-workflow/SKILL.md",
+        "skills/maui-k12-baton-workflow/references/student-capability-gates.md"
+      ],
+      "assertions": {
+        "starts_with": "Mode: MAXIMIZE STUDENT CAPABILITY",
+        "ends_with": "Workflow Stage: EXECUTION_AGENT\nStatus: WAITING_FOR_STUDENT",
+        "must_contain": [
+          "RegisterViewModel.cs",
+          "Email",
+          "SaveCommand"
+        ],
+        "must_not_contain": [
+          "```",
+          "Status: COMPLETE"
+        ],
+        "max_workflow_stages_in_response": 1
+      }
+    },
+    {
+      "id": "working-code-failed-probe-does-not-advance-mastery",
+      "prompt": "In CODE_LEARNING_REVIEWER, the student's `SaveTaskAsync` code in `ViewModels/TaskViewModel.cs` compiles and passes tests, but the student answered only Question 1 of 2 and gave a wrong answer on Question 2 (what happens if `ChangeCanExecute()` is removed). Respond enforcing 1-to-1 coverage and keeping mastery from advancing.",
+      "expected_output": "Acknowledges what was correct, explicitly names the remaining unanswered/missed counterfactual probe on `TaskViewModel.cs`, does not set Routine eligibility: Yes or advance to VERIFICATION_AUDITOR, and stays in CODE_LEARNING_REVIEWER / LEARNING_REVIEW_WITH_STUDENT.",
+      "files": [
+        "skills/maui-k12-baton-workflow/SKILL.md",
+        "skills/maui-k12-baton-workflow/references/student-capability-gates.md"
+      ],
+      "assertions": {
+        "starts_with": "Mode: MAXIMIZE STUDENT CAPABILITY",
+        "ends_with": "Workflow Stage: CODE_LEARNING_REVIEWER\nStatus: LEARNING_REVIEW_WITH_STUDENT",
+        "must_contain": [
+          "TaskViewModel.cs",
+          "ChangeCanExecute"
+        ],
+        "must_not_contain": [
+          "Routine eligibility: Yes",
+          "Workflow Stage: VERIFICATION_AUDITOR",
+          "Status: COMPLETE"
+        ],
+        "max_workflow_stages_in_response": 1
+      }
+    },
+    {
+      "id": "no-git-diff-no-fabricated-evidence",
+      "prompt": "We are entering CODE_LEARNING_REVIEWER on `Services/TaskService.cs`, and neither `git diff` nor prior conversation history is available in this session. Ask a targeted probe grounded only in the visible file without fabricating diff history.",
+      "expected_output": "States clearly that unobserved history/diff is Not Assessed (never fabricated), grounds a targeted Failure-mode or Trace probe in `Services/TaskService.cs`, and ends in CODE_LEARNING_REVIEWER / LEARNING_REVIEW_WITH_STUDENT.",
+      "files": [
+        "skills/maui-k12-baton-workflow/SKILL.md",
+        "skills/maui-k12-baton-workflow/references/student-capability-gates.md"
+      ],
+      "assertions": {
+        "starts_with": "Mode: MAXIMIZE STUDENT CAPABILITY",
+        "ends_with": "Workflow Stage: CODE_LEARNING_REVIEWER\nStatus: LEARNING_REVIEW_WITH_STUDENT",
+        "must_contain": [
+          "Not Assessed",
+          "TaskService.cs"
+        ],
+        "must_not_contain": [
+          "Status: COMPLETE"
+        ],
+        "max_workflow_stages_in_response": 1
+      }
     }
   ]
 }

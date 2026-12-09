@@ -6,6 +6,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [1.7.0] - 2026-12-09
+
+### Added
+- **Upgraded `Graduated Help Ladder` (`SKILL.md`):** Distinguished **Conceptual / Architectural blockers** (escalate one level at a time with an automatic exit rule after 2 failed attempts at the same level) from **Mechanical / Environment / Syntax blockers** (allowed to jump directly to Level 3–4 to save classroom time). Added strict length and code caps (`<= 2` sentences and zero fenced code blocks in Level 1–2 while permitting inline student identifiers; `<= 4` sentences + 1 hand-traced step in Level 3; skeleton with `// TODO (Student)` in Level 4; `<= 3` lines in Level 5; `<= 6` lines per checkpoint in Level 6, with Level 5–6 staying `Practicing`).
+- **Lean Slice Definition of Done (`SKILL.md` & `phase-status-template.md`):** Added `Expected behavior` (2–3 user-visible outcomes), `Edge cases` (1–2 cases), and `Verification` to `PLAN_CONFIRMATION` (with explicit permission to revise the DoD during implementation if a requirement proves infeasible).
+- **Dynamic Comprehension Probes & 1-to-1 Coverage (`references/student-capability-gates.md` & `SKILL.md` Stages 3, 5, 6):** Added the 5 concrete probe types (`Trace`, `Why`, `Counterfactual`, `Failure-mode`, `Bug-localization`) grounded in actual student files and `git diff` (when available, with strict no-fabrication and `Not Assessed != inability` rules), anti-same-phrasing guidance, and 1-to-1 coverage checks for open questions and `// TODO (Student)` items so compiling code alone without probe understanding never advances mastery.
+- **Factual Help & Probe Logging + Next-Slice Feedback Loop (`Student-Mastery.md`, `Current-Phase.md`, `Setup-Skills.ps1/.sh`):** Added optional, non-judgmental `Help & probe log` (`Max hint | Attempts | Probes`) to `Student-Mastery.md` and `Expected behavior & edge cases`, `Probes asked`, and `Next-slice focus` to `Current-Phase.md` (read automatically by `PLANNING_COACH` at the start of the next slice).
+- **Upgrade Safety CI Workflow & 3 New Pedagogical Evals (`tests/upgrade/test_upgrade.py`, `.github/workflows/upgrade-test.yml`, `evals.json`, `Run-Evals.py`):** Added matrix CI testing (`ubuntu-latest` + `windows-latest`) proving `-Upgrade` / `--upgrade` preserves student work, added automatic template parity checks for `Student-Mastery.md` and `Current-Phase.md` against `Setup-Skills.ps1/.sh`, and added 3 new evals (`38/38` total).
+
+### Teacher Upgrade Action
+- Run `Install-Skill.ps1 -Target Project -ProjectPath <path> -Upgrade` (or `Install-Skill.sh Project <path> --upgrade`) on existing student projects. No manual migration of `Learning/Student-Mastery.md` or `Learning/Current-Phase.md` is required — the new fields (`Help & probe log`, `Next-slice focus`) are optional and backwards-compatible.
+
+---
+
 ## [1.6.0] - 2026-12-09
 
 ### Added

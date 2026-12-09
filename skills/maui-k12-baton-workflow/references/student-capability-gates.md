@@ -188,4 +188,37 @@ Canonical entry format:
 - Routine eligibility: No
 - Last demonstrated: 2026-09-24
 - Needs practice: Independently add and verify CanExecute on another form without a full implementation from the agent.
+- Help & probe log: Max hint L2 | Attempts: 2 | Probes: Trace (pass), Counterfactual (pass)
 ```
+*(Backwards compatibility: `Help & probe log` is optional. If an existing student project's `Learning/Student-Mastery.md` does not yet include this line, do not fail or block — simply add it when updating a concept record).*
+
+## Targeted Comprehension Probes (Stages 3 & 6)
+
+When asking 1-2 questions in `CONCEPT_TUTOR` or `CODE_LEARNING_REVIEWER`, ground every question in the student's actual files, recent `git diff` (when available), planning decisions, or observed errors. **Never fabricate evidence or claim to have inspected a diff/history that is unavailable** — if a concept or aspect was not observed, treat it as `Not Assessed` (**absence of evidence is not evidence of inability**).
+
+Choose from these 5 concrete probe types:
+
+1. **Trace:** Follow data/state step-by-step through the student's actual layers (`View -> ViewModel -> Service -> DB`) for one specific input.
+2. **Why:** Justify an architectural or C#/XAML choice in their file (e.g., why `CanExecute`, `await`, or persistence logic lives in a specific layer).
+3. **Counterfactual:** Predict what breaks or changes if one line, binding mode, or condition in their code is altered.
+4. **Failure-mode:** Identify what happens on empty input, null result, exception, or offline state in their slice.
+5. **Bug-localization:** Pinpoint which file/method/line in their current slice would fail given a specific symptom.
+
+**Anti-Repetition Rule:**
+- Never repeat the **same phrasing** across consecutive turns.
+- Prefer varying the probe type across slices/concepts; however, if the student missed a probe type (e.g. `Trace`), you may ask that same type again using a **simpler phrasing or different input/line** so they can succeed on it.
+
+**GOOD vs BAD Probe Framing:**
+- **BAD (generic):** "Explain how `INotifyPropertyChanged` works in MVVM."
+- **GOOD (targeted — Counterfactual):** "ב-`RegisterViewModel.cs` שלך הוספת `OnPropertyChanged()` בתוך `Email`. אם נמחק את הקריאה הזו, מה יקרה לכפתור השמירה ולשדה הטקסט במסך כשהמשתמש מקליד?"
+
+### 1-to-1 Question & `TODO` Coverage Check
+
+- Before advancing out of `CONCEPT_TUTOR`, `EXECUTION_AGENT` (`// TODO (Student)` items), or `CODE_LEARNING_REVIEWER`, verify that the student addressed **every** open sub-question or `// TODO (Student)` item in the current turn. (In `PLANNING_COACH`, accept a single answer that clearly covers two closely related planning questions.)
+- If the student answered only 1 of 2 questions, completed only part of the `TODO`s, or submitted compiling/passing code while failing the comprehension probes, acknowledge what succeeded, explicitly name the remaining item(s), do **not** advance mastery or `Routine eligibility`, and stay in the active stage.
+
+## Factual Help & Probe Logging & Next-Slice Feedback Loop
+
+- **Factual Logging Only (No Judgmental Labels):** Record only objective facts in the optional `Help & probe log` line of `Learning/Student-Mastery.md` (maximum hint level used, number of attempts, and probe types with `pass` / `partial` / `retry` outcomes). Leave pedagogical interpretation to the teacher; never write judgmental labels about the student.
+- **Mastery & Routine Eligibility Basis:** `Routine eligibility: Yes` remains strictly based on verified student-authored code + passing comprehension probes + `First Vertical Slice Gate: Passed` (never on subjective process labels).
+- **Next-Slice Feedback Loop:** At the end of `CODE_LEARNING_REVIEWER`, record one concise `Next-slice focus` line in `Learning/Current-Phase.md` (and keep `Needs practice` current in `Learning/Student-Mastery.md`). At the start of the next `PLANNING_COACH`, read `Next-slice focus` and `Needs practice` so the next slice reinforces weak concepts instead of stacking unrelated new concepts.
