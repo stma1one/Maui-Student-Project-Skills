@@ -6,7 +6,7 @@ This repository is a distributable agent-skill package, not a MAUI app.
 
 - Keep `skills/maui-k12-baton-workflow/SKILL.md` portable and tool-agnostic.
 - Keep install instructions in `README.md` synchronized with the folder layout.
-- Keep `PACKAGE-MANIFEST.md` synchronized with the package contents and version.
+- Keep `PACKAGE-MANIFEST.md` synchronized with the package contents and `VERSION` (single source of truth; see `VERSIONING.md` and `CHANGELOG.md`).
 - Keep `project-template/AGENTS.md` focused on target MAUI projects.
 - Keep theory evidence, applied coding evidence, and routine-eligibility rules consistent across the workflow, references, templates, and install-time defaults.
 - Do not add app-specific details from any source project to the reusable package.
@@ -31,14 +31,19 @@ project-template/Scripts/Setup-Skills.ps1
 project-template/Scripts/Setup-Skills.sh
 scripts/Install-Skill.ps1
 scripts/Install-Skill.sh
+scripts/Check-Version.py
+scripts/Build-Release-Zip.py
 scripts/Run-Evals.py
+VERSION
+VERSIONING.md
+CHANGELOG.md
 AGENTS.md
 CLAUDE.md
 README.md
 PACKAGE-MANIFEST.md
 ```
 
-Run `python3 scripts/Run-Evals.py` to validate all `evals.json` files, assertion schemas, referenced files, and shared script hashes.
+Run `python3 scripts/Check-Version.py` and `python3 scripts/Run-Evals.py` to validate version parity, all `evals.json` files, assertion schemas, referenced files, and shared script hashes.
 The package should install and upgrade cleanly in both new and existing .NET MAUI student projects.
 
 ## Distribution Goal
@@ -51,7 +56,7 @@ PLANNING_COACH -> PLAN_CONFIRMATION -> CONCEPT_TUTOR -> OWNERSHIP_NEGOTIATOR -> 
 
 Theory readiness unlocks guided practice. In `studentCapabilityMode=true`, only after the student completes and verifies a full end-to-end First Vertical Slice (`First Vertical Slice Gate: Passed` with concrete layer files in `Verified Slice Reference`; unit tests are not locked by this gate)—and records both theory evidence and student-authored coding evidence for a concept—can routine production code be delegated to the agent.
 
-## MAUI DevFlow Runtime Verification & Guardrail Precedence (v1.5.9)
+## MAUI DevFlow Runtime Verification & Guardrail Precedence (v1.6.0)
 
 - **Two-Layer TFM-Gated Provisioning & Opt-Out (`Scripts/Ensure-Maui-DevFlow.py` / `.ps1` / `.sh`)**: Installing or updating the skill on a `.NET MAUI` project provisions two layers when the project targets `net10.0` or `net11.0` (skipping `net9.0` and older targets such as `net9.0-android`): (1) Project layer — injects pinned `Microsoft.Maui.DevFlow.Agent` (`0.1.0-preview.14.26531.2`) under `Condition="'$(Configuration)' == 'Debug'"` into `.csproj` and `#if DEBUG` `builder.AddMauiDevFlowAgent();` into `MauiProgram.cs`; and (2) Machine layer — installs or updates the global `.NET MAUI DevFlow CLI` (`dotnet tool install -g Microsoft.Maui.Cli --prerelease`). Opt out of all DevFlow provisioning with `-SkipDevFlow` / `--skip-devflow` (`--no-devflow`), skip global CLI installation with `-SkipCli` / `--skip-cli` when working without global permissions, or remove project injection with `--remove`.
 - **Debug-Only Enforcement**: `Scripts/Validate-Maui-ObsoleteApis.ps1/.sh` fails with `[RELEASE LEAK]` if `Microsoft.Maui.DevFlow` is referenced without a strict positive `Debug` condition (blocking `!= 'Debug'`) or if `AddMauiDevFlowAgent()` / `using Microsoft.Maui.DevFlow` appears outside `#if DEBUG` (blocking `#if !DEBUG`), including when Python is absent in `.sh`.

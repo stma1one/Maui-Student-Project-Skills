@@ -34,11 +34,63 @@ PACKAGE_ROOT="$(dirname "$SCRIPT_DIR")"
 SKILL_SOURCE="$PACKAGE_ROOT/skills/maui-k12-baton-workflow"
 TEMPLATE_ROOT="$PACKAGE_ROOT/project-template"
 COMPANION_SOURCE="$PACKAGE_ROOT/companion-skills/maui-step-guide-author/skills/maui-step-guide-author"
+VERSION_FILE="$PACKAGE_ROOT/VERSION"
+if [ -f "$VERSION_FILE" ]; then
+  PACKAGE_VERSION="$(tr -d '\r\n' < "$VERSION_FILE")"
+else
+  PACKAGE_VERSION="unknown"
+fi
 
 if [ ! -d "$SKILL_SOURCE" ]; then
   echo "Error: Cannot find skill source: $SKILL_SOURCE" >&2
   exit 1
 fi
+
+get_major_version() {
+  local ver="$1"
+  if [[ "$ver" =~ ^([0-9]+)\. ]]; then
+    echo "${BASH_REMATCH[1]}"
+  else
+    echo "-1"
+  fi
+}
+
+report_upgrade_transition() {
+  local skills_dir="$1"
+  local new_version="$2"
+  local is_upgrade="$3"
+  local version_file="$skills_dir/.installed-version"
+  local old_version=""
+
+  if [ -f "$version_file" ]; then
+    old_version="$(tr -d '\r\n' < "$version_file")"
+  fi
+
+  if [ -n "$old_version" ]; then
+    if [ "$old_version" = "$new_version" ]; then
+      echo "MAUI K12 Baton Workflow version: v$new_version (already at v$old_version)"
+    else
+      echo "Upgrading MAUI K12 Baton Workflow: v$old_version -> v$new_version"
+      local old_major new_major
+      old_major="$(get_major_version "$old_version")"
+      new_major="$(get_major_version "$new_version")"
+      if [ "$old_major" -ge 0 ] && [ "$new_major" -gt "$old_major" ]; then
+        echo "[MAJOR UPGRADE WARNING] Upgrading from v$old_version to v$new_version crosses a MAJOR version boundary. Review CHANGELOG.md ('### Teacher Upgrade Action') and VERSIONING.md for required migration steps."
+      fi
+    fi
+  elif [ "$is_upgrade" = true ]; then
+    echo "Upgrading MAUI K12 Baton Workflow: (pre-1.6.0 / unknown) -> v$new_version"
+  fi
+}
+
+write_installed_version() {
+  local skills_dir="$1"
+  local new_version="$2"
+  mkdir -p "$skills_dir"
+  local version_file="$skills_dir/.installed-version"
+  printf '%s\n' "$new_version" > "$version_file"
+  echo "Recorded installed version ($new_version) in: $version_file"
+}
 
 replace_dir_clean() {
   local src="$1"
@@ -102,13 +154,17 @@ case "$TARGET" in
     install_or_upgrade_agents_md "$TEMPLATE_ROOT/AGENTS.md" "$RESOLVED_PROJECT/AGENTS.md"
 
     PROJECT_AGENTS="$RESOLVED_PROJECT/.agents"
-    PROJECT_SKILL_DEST="$PROJECT_AGENTS/skills/maui-k12-baton-workflow"
+    PROJECT_SKILLS_DIR="$PROJECT_AGENTS/skills"
+    PROJECT_SKILL_DEST="$PROJECT_SKILLS_DIR/maui-k12-baton-workflow"
     PROJECT_TEMPLATE_DEST="$PROJECT_AGENTS/templates"
     PROJECT_LEARNING_DEST="$RESOLVED_PROJECT/Learning"
     PROJECT_SCRIPTS_DEST="$RESOLVED_PROJECT/Scripts"
 
+    report_upgrade_transition "$PROJECT_SKILLS_DIR" "$PACKAGE_VERSION" "$UPGRADE"
+
     replace_dir_clean "$SKILL_SOURCE" "$PROJECT_SKILL_DEST" true
-    copy_companion_skill "$PROJECT_AGENTS/skills/maui-step-guide-author" true
+    copy_companion_skill "$PROJECT_SKILLS_DIR/maui-step-guide-author" true
+    write_installed_version "$PROJECT_SKILLS_DIR" "$PACKAGE_VERSION"
     replace_dir_clean "$TEMPLATE_ROOT/.agents/templates" "$PROJECT_TEMPLATE_DEST"
 
     mkdir -p "$PROJECT_SCRIPTS_DEST"
@@ -183,19 +239,25 @@ case "$TARGET" in
       bash "$PROJECT_SCRIPTS_DEST/Ensure-Maui-DevFlow.sh" "${DEVFLOW_ARGS[@]}"
     fi
 
-    echo "Installed MAUI K12 Baton Workflow into project: $RESOLVED_PROJECT"
+    echo "Installed MAUI K12 Baton Workflow (v$PACKAGE_VERSION) into project: $RESOLVED_PROJECT"
     ;;
   Codex)
-    DEST="$HOME/.codex/skills/maui-k12-baton-workflow"
+    SKILLS_DIR="$HOME/.codex/skills"
+    DEST="$SKILLS_DIR/maui-k12-baton-workflow"
+    report_upgrade_transition "$SKILLS_DIR" "$PACKAGE_VERSION" "$UPGRADE"
     replace_dir_clean "$SKILL_SOURCE" "$DEST"
-    copy_companion_skill "$HOME/.codex/skills/maui-step-guide-author"
-    echo "Installed Codex skill: $DEST"
+    copy_companion_skill "$SKILLS_DIR/maui-step-guide-author"
+    write_installed_version "$SKILLS_DIR" "$PACKAGE_VERSION"
+    echo "Installed Codex skill (v$PACKAGE_VERSION): $DEST"
     ;;
   ClaudeCode)
-    DEST="$HOME/.claude/skills/maui-k12-baton-workflow"
+    SKILLS_DIR="$HOME/.claude/skills"
+    DEST="$SKILLS_DIR/maui-k12-baton-workflow"
+    report_upgrade_transition "$SKILLS_DIR" "$PACKAGE_VERSION" "$UPGRADE"
     replace_dir_clean "$SKILL_SOURCE" "$DEST"
-    copy_companion_skill "$HOME/.claude/skills/maui-step-guide-author"
-    echo "Installed Claude Code skill: $DEST"
+    copy_companion_skill "$SKILLS_DIR/maui-step-guide-author"
+    write_installed_version "$SKILLS_DIR" "$PACKAGE_VERSION"
+    echo "Installed Claude Code skill (v$PACKAGE_VERSION): $DEST"
     echo "Also copy CLAUDE.md or project-template/AGENTS.md into the target project root."
     ;;
   *)

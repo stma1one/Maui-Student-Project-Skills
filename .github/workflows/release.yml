@@ -1,0 +1,39 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Verify git tag matches VERSION and all package metadata
+        run: python3 scripts/Check-Version.py --tag "${GITHUB_REF_NAME}"
+
+      - name: Run evals and install/upgrade regression tests
+        run: python3 scripts/Run-Evals.py --responses scripts/golden-eval-responses.json
+
+      - name: Build release ZIP, SHA-256 checksum, and extracted CHANGELOG notes
+        run: python3 scripts/Build-Release-Zip.py --output-dir dist
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "MAUI K12 Baton Workflow ${{ github.ref_name }}"
+          body_path: "dist/release-notes-${{ github.ref_name }}.md"
+          files: |
+            dist/maui-k12-baton-workflow-${{ github.ref_name }}.zip
+            dist/maui-k12-baton-workflow-${{ github.ref_name }}.zip.sha256

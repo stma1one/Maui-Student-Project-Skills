@@ -10,8 +10,9 @@ desktop.ini
 *.bak
 *.log
 
-# Package archives are generated outside this repo folder.
+# Package archives and release outputs
 *.zip
+dist/
 
 __pycache__/
 *.pyc

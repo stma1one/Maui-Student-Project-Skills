@@ -1,0 +1,209 @@
+# Changelog
+
+All notable changes to the **MAUI K12 Baton Workflow Skill** package (including the lockstep companion skill `maui-step-guide-author`) are documented in this file.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](VERSIONING.md).
+
+---
+
+## [1.6.0] - 2026-12-09
+
+### Added
+- **Single Source of Truth (`VERSION`) & Version Enforcement (`scripts/Check-Version.py`):** Centralized the package version in the root `VERSION` file and added `scripts/Check-Version.py` to fail CI/releases if any version reference (`README.md`, `PACKAGE-MANIFEST.md`, companion `PACKAGE-MANIFEST.md`, `CITATION.cff`, `AGENTS.md`, `CLAUDE.md`, `project-template/AGENTS.md`, `CHANGELOG.md`, or `--tag vX.Y.Z`) drifts from `VERSION`.
+- **Versioning & Breaking-Change Policy (`VERSIONING.md`):** Formally documented SemVer rules, what constitutes a breaking (`MAJOR`) change (`Learning/*.md` schema, `.agents/MAUI-Agent-Mode.json` keys/semantics, Baton stage names/protocol headers, breaking CLI/output contracts), and the unified lockstep versioning decision for `maui-step-guide-author`.
+- **Dedicated Changelog (`CHANGELOG.md`):** Migrated all historical release notes (`1.2.0` through `1.5.9`) out of `PACKAGE-MANIFEST.md` into `CHANGELOG.md` with a consistent structure and a dedicated `### Teacher Upgrade Action` section per release.
+- **Installed Version Tracking (`.agents/skills/.installed-version`):** Updated `scripts/Install-Skill.ps1` and `scripts/Install-Skill.sh` to read `VERSION`, record `.installed-version` in student projects (and user-wide Codex/ClaudeCode installs), display `Upgrading MAUI K12 Baton Workflow: v<old> -> v<new>` during `-Upgrade` / `--upgrade`, and emit `[MAJOR UPGRADE WARNING]` when crossing a major version boundary.
+- **Automated Release Packaging & GitHub Actions Workflows (`scripts/Build-Release-Zip.py`, `.github/workflows/ci.yml`, `.github/workflows/release.yml`):** Added CI validation on push/PR and an automated tag-driven release pipeline (`v*.*.*`) that checks tag == `VERSION`, runs all evals + install/upgrade regression tests, builds a clean student-safe `.zip` (excluding `evals/` and `Set-Maui-Agent-Mode.*`) with `.sha256`, and publishes a GitHub Release with extracted `CHANGELOG.md` notes.
+
+### Changed
+- **Slimmed `PACKAGE-MANIFEST.md`:** Kept `PACKAGE-MANIFEST.md` focused on package purpose, unified lockstep version metadata, exact file inventory, student installation footprint, and pointers to `CHANGELOG.md` and `VERSIONING.md`.
+- **Dynamic Version & Upgrade Testing in `scripts/Run-Evals.py`:** Updated `Run-Evals.py` to read `VERSION` dynamically, invoke `Check-Version.py`, validate `CHANGELOG.md`, and run automated install/upgrade and release-zip regression tests.
+
+### Fixed
+- Updated `companion-skills/maui-step-guide-author/README.md` to reference `Docs/MAUI-Learning-Book.pdf` (matching the `1.5.9` output folder change).
+
+### Teacher Upgrade Action
+- Run `Install-Skill.ps1 -TargetProject <path> -Upgrade` (or `Install-Skill.sh --target <path> --upgrade`) on existing student projects so `.agents/skills/.installed-version` is created and future upgrades report exact version transitions.
+
+---
+
+## [1.5.9] - 2026-12-07
+
+### Added
+- **Automatic Mermaid-to-PNG Rendering (`Generate-Learning-Book-Pdf.py` & `Validate-Learning-Book.py`):** Every ` ```mermaid ` code block stays editable inside `Learning/*.md`, while `Generate-Learning-Book-Pdf.py` automatically renders it into an embedded visual PNG image in the compiled HTML/PDF (using Playwright + Mermaid.js with an offline visual-card fallback) so raw Mermaid code never appears in the PDF. Added `raw-mermaid-in-pdf` validation in `Validate-Learning-Book.py`.
+- **New Eval & Live Playwright Test (`35/35` Total):** Added `pdf-mermaid-rendered-as-image-and-saved-in-docs` to `evals.json`, `golden-eval-responses.json`, and `Run-Evals.py`.
+
+### Changed
+- **Clean Output Separation (`Docs/` for PDFs, `Learning/` for Markdown):** Compiled PDF learning books are now saved by default to `Docs/MAUI-Learning-Book.pdf` (auto-creating `Docs/`), while all editable Markdown sources (`MAUI-Learning-Book.md`, `Guides/*.md`, `Diagrams/*.mmd`) remain in `Learning/`. Synchronized across `Generate-Learning-Book-Pdf.py`, `Validate-Learning-Book.ps1/.sh/.py`, `SKILL.md`, `AGENTS.md`, `CLAUDE.md`, `Bagrut-Compliance.md`, and `Setup-Skills.ps1/.sh`.
+
+### Teacher Upgrade Action
+- Run `-Upgrade` / `--upgrade` on student projects and re-run `Generate-Learning-Book-Pdf` so the PDF is generated in `Docs/MAUI-Learning-Book.pdf` (you may remove any old `Learning/MAUI-Learning-Book.pdf` copy).
+
+---
+
+## [1.5.8] - 2026-12-07
+
+### Added
+- **UML Class & ERD Single-Page Protection (`Generate-Learning-Book-Pdf.py` & `Validate-Learning-Book.py`):** Constrained embedded UML/ERD diagrams (`.embedded-img`, `.diagram-block`, `.uml-diagram`, `.erd-diagram`, `.uml-class-card`, `.erd-entity-card`, `svg.diagram`) with `max-height: 225mm` + `break-inside: avoid` and automatic height scaling so no ERD or UML class box is sliced across two PDF pages (while multi-page `.code-block` listings remain allowed). Added `diagram-page-split-risk` validation in `Validate-Learning-Book.py`.
+- **Clickable Autolinks & Link Validation (`Generate-Learning-Book-Pdf.py` & `Validate-Learning-Book.py`):** Added HTML-aware `autolink_bare_urls()` so bare URLs in prose/tables (e.g., `https://ai.google.dev/gemini-api/docs/models`, including inside parentheses) render as clickable `<a href>` links with clean LTR isolation. Added `unlinked-bare-url`, `invalid-link`, `broken-link` (HTTP reachability check, skippable via `--offline`), and `pdf-missing-link-annotations` checks in `Validate-Learning-Book.py`.
+- **2 New Evals + Live Regression Tests (`34/34` Total):** Added `pdf-uml-erd-no-page-split` and `pdf-clickable-and-valid-links` to `evals.json`, `golden-eval-responses.json`, and `Run-Evals.py`.
+
+### Teacher Upgrade Action
+- Run `-Upgrade` / `--upgrade` on student projects; no manual edits to student `Learning/` files are required.
+
+---
+
+## [1.5.7] - 2026-12-07
+
+### Added
+- **Unified AI Standard (`Microsoft.Extensions.AI` `IChatClient` + Minimal Abstraction):** Added `https://learn.microsoft.com/en-us/dotnet/ai/microsoft-extensions-ai` alongside `https://googleapis.github.io/dotnet-genai/` across `maui-specialist-guardrails.md`, `bagrut-5u-requirements.md`, `SKILL.md`, `project-template/AGENTS.md`, `Validate-Maui-Version.ps1/.sh`, `Validate-Maui-ObsoleteApis.ps1/.sh`, and `AI-And-External-Code-Attribution.md` (`Setup-Skills.ps1/.sh`). Maps Bagrut paths `AI-1` (`ChatResponseFormat.ForJsonSchema` / `GetResponseAsync<T>`), `AI-2` (`DataContent`), and `AI-3` (`.AsBuilder().UseFunctionInvocation().Build()` + `AIFunctionFactory.Create`) directly to `IChatClient` with minimal abstraction (registering `IChatClient` directly in `RegisterServices()` without forcing unnecessary factory/wrapper layers).
+- **Clean DI Extension Methods:** Standardized DI registration on `MauiAppBuilder` extension methods (`builder.RegisterServices().RegisterViewModels().RegisterViews()`).
+- **Explain-Before-Code Guides & Jargon Filtering:** Updated `maui-step-guide-author/SKILL.md`, `references/guide-template.md`, and `Validate-Learning-Book.py` to require the unified `## המטרה והזרימה` opening, explain new types/concepts *before* code blocks, and block internal infrastructure terms (`MAUI-Agent-Mode.json`, `maui-k12-baton-workflow`, `@startuml`) from student guides/PDFs.
+
+### Changed
+- **`Audit-DI.ps1/.sh` Hardening:** Scans extension registration files (`this MauiAppBuilder` / `this IServiceCollection`) and excludes `static class`, `abstract class`, `enum`, `interface`, and `: Exception` types from false `[MISSING DI]` alerts.
+- **Dynamic PDF Cover Upgrades:** Upgraded `Generate-Learning-Book-Pdf.py` to derive `cover-title` from the document's `# H1`, detect `Microsoft.Extensions.AI`/`OpenAI`/`Anthropic`/`OllamaSharp`, and scope architecture scanning strictly to `app_projects` (ignoring `*.Tests` Fakes).
+
+### Fixed
+- **UTF-8 BOM Handling (`Ensure-Maui-DevFlow.py/.ps1`):** Read `MauiProgram.cs` with `utf-8-sig` before injecting `#if DEBUG` `using Microsoft.Maui.DevFlow.Agent;` so no `\uFEFF` BOM character is stranded mid-file.
+
+### Teacher Upgrade Action
+- Run `-Upgrade` / `--upgrade` on student projects; no manual edits to student `Learning/` files are required.
+
+---
+
+## [1.5.6] - 2026-12-06
+
+### Changed
+- **Dynamic Cover Page Detection (`Generate-Learning-Book-Pdf.py`):** Replaced hardcoded cover metadata (`SQLite`, `Repository Pattern`, `C# 12`, `xUnit`, `2026`) with real project inspection (`detect_project_info`) that scans `.csproj` TargetFrameworks/PackageReferences and source folders to report only actual `.NET`/`C#` versions, architecture layers, installed packages, and current school year — plus optional CLI overrides (`--architecture`, `--technologies`, `--school-year`).
+
+### Added
+- **Regression Test (`scripts/Run-Evals.py`):** Automated test verifying a `Google.GenAI`-only `.NET 10` project renders `C# 14`, `.NET 10`, and `Google Gemini AI (Google.GenAI)` without leaking hardcoded `SQLite`, `Repository`, `xUnit`, or `C# 12`.
+
+### Teacher Upgrade Action
+- Run `-Upgrade` / `--upgrade` on student projects and re-generate the PDF to refresh the cover metadata.
+
+---
+
+## [1.5.5] - 2026-12-06
+
+### Added
+- **Project-Level First Vertical Slice Gate (`studentCapabilityMode=true` Only):** Added `First Vertical Slice Gate: Pending -> Passed` (with Anti-Bypass concrete layer files in `Verified Slice Reference`) across `SKILL.md`, `references/student-capability-gates.md`, `AGENTS.md`, `CLAUDE.md`, `project-template/AGENTS.md`, `README.md`, `Learning/Student-Mastery.md`, `Learning/Current-Phase.md`, `phase-status-template.md`, `Setup-Skills.ps1/.sh`, and `Record-Learning-Change.ps1/.sh`. Locks routine production code delegation (`Options 2 & 3`) until one complete end-to-end vertical slice (`View <-> ViewModel <-> Service <-> Persistence/Backend`, optionally built across 2–3 incremental sub-slices) passes `VERIFICATION_AUDITOR`, while explicitly keeping unit tests unlocked under `includeTests` / `testManagementMode`.
+- **Automatic Gate Unlock & Optional 5-Minute Classroom Walkthrough Rubric:** `VERIFICATION_AUDITOR` automatically unlocks `First Vertical Slice Gate: Passed` upon end-to-end verification and includes a non-blocking pedagogical recommendation for a 5-minute live teacher walkthrough (backed by a 5-criterion rubric in `references/student-capability-gates.md`).
+- **3 New Deterministic Evals (`32/32` Total):** Added `slice-1-locks-routine-delegation`, `partial-slice-without-backend-keeps-gate-pending`, and `slice-1-complete-unlocks-gate-and-recommends-teacher-check`.
+
+### Teacher Upgrade Action
+- Run `-Upgrade` / `--upgrade` on student projects. For students already past their first working end-to-end slice, add `First Vertical Slice Gate: Passed` and `Verified Slice Reference` to `Learning/Student-Mastery.md` (or let `VERIFICATION_AUDITOR` record it on the next verified slice).
+
+---
+
+## [1.5.4] - 2026-12-06
+
+### Added
+- **Auto-Viewport Sizing & Clipping Guard (`Capture-Mockup-Blocks.py`):** Automatically resizes the Playwright viewport before capturing based on `[data-guide-overview]` `scrollWidth` and `scrollHeight` (+ `64px` safety margin), adds optional `--viewport-width` / `--viewport-height` overrides, and runs a strict Clipping Guard (`box.x >= 0` and `box.x + box.width <= viewport.width`) before every `screenshot()` so overflowing RTL or wide diagrams fail fast instead of saving clipped PNGs.
+- **Mobile vs. Wide Diagram Layout Guidance (`references/html-mockup-guide.md`):** Explicitly distinguishes between mobile screen mockups (`width: min(390px, 100%)`) and wide workflow/architecture diagrams (`max-width` or `--viewport-width`).
+- **Mandatory Visual PNG Inspection (`maui-step-guide-author/SKILL.md`):** Updated `Quality Bar` to explicitly require visual inspection of generated PNG files (at minimum `-overview.png` and wide blocks) before embedding and compiling the PDF.
+
+### Teacher Upgrade Action
+- Run `-Upgrade` / `--upgrade` on student projects; no manual edits required.
+
+---
+
+## [1.5.3] - 2026-12-06
+
+### Added
+- **A4 Print-Width Table Validation (`Validate-Learning-Book.py`):** Switched Playwright HTML print validation from `1280px` to the exact A4 printable width (`688px`, accounting for `14mm` left/right margins) and added programmatic detection for clipped/overflowing table columns (`table-column-clipped`) and broken/wrapped C# method or column identifiers inside table cells (`table-identifier-wrapped`).
+- **Print-Safe Table Auto-Fit (`Generate-Learning-Book-Pdf.py`):** Kept `table code` and identifier-only cells unbroken (`white-space: nowrap; word-break: keep-all;`), allowed multi-word headers to wrap naturally between words, and added `fitTablesForA4Print` to tighten wide tables cleanly to A4 printable width.
+- **New Eval & Live Playwright Regression Test:** Added `pdf-table-no-clipped-columns-or-broken-identifiers`.
+
+### Teacher Upgrade Action
+- Run `-Upgrade` / `--upgrade` on student projects; no manual edits required.
+
+---
+
+## [1.5.2] - 2026-12-05
+
+### Added
+- **Official .NET MAUI 2D Graphics & Canvas References:** Added `Microsoft.Maui.Graphics` overview, `GraphicsView`, and `ICanvas` Draw documentation as Single Source of Truth references across guardrails, Bagrut Section `9.1`/`9.3`, `SKILL.md`, `project-template/AGENTS.md`, and `AI-And-External-Code-Attribution.md`.
+- **Clean MVVM Separation & xUnit Testing for Graphics:** Kept `IDrawable` (`Draw(ICanvas, RectF)`) in `Views/` or `Controls/`, game state/coordinates in `ViewModels/`, redrawing via `GraphicsView.Invalidate()`, and geometric math tested offline in `xunit.v3`.
+
+### Fixed
+- **DevFlow Isolation from Plain Test TFM (`net10.0` / `net11.0`):** Hardened `Ensure-Maui-DevFlow.py/.ps1/.sh` and `Validate-Maui-ObsoleteApis.ps1/.sh` so `Microsoft.Maui.DevFlow.Agent` is conditioned with `'$(TargetFramework)' != 'net10.0' and '$(TargetFramework)' != 'net11.0'` and `MauiProgram.cs` uses `#if DEBUG && (ANDROID || IOS || MACCATALYST || WINDOWS)`, resolving `CS0234` build errors on the plain test library target.
+
+### Teacher Upgrade Action
+- Run `-Upgrade` / `--upgrade` on student projects using both `MAUI DevFlow` and unit tests so `.csproj` and `MauiProgram.cs` receive the multi-TFM guard.
+
+---
+
+## [1.5.1] - 2026-12-05
+
+### Added
+- **Official .NET MAUI Map Control & Google Maps Android API Key References:** Added `Microsoft.Maui.Controls.Maps` and the official Hebrew Google Maps Android API Key guide as Single Source of Truth references across guardrails, Bagrut Section `9.4`, `SKILL.md`, `project-template/AGENTS.md`, and `AI-And-External-Code-Attribution.md`.
+- **Automated Maps Verification (`Validate-Maui-ObsoleteApis.ps1`):** Automatically verifies `.UseMauiMaps()` in `MauiProgram.cs` and `com.google.android.geo.API_KEY` in `Platforms/Android/AndroidManifest.xml` whenever `Microsoft.Maui.Controls.Maps` is referenced.
+
+### Teacher Upgrade Action
+- Run `-Upgrade` / `--upgrade` on student projects; no manual edits required.
+
+---
+
+## [1.5.0] - 2026-12-04
+
+### Added
+- **Configurable `xunit.v3` Test Provisioning, Management Modes & Blocking Gate (`includeTests` & `testManagementMode`):** Added `"includeTests": true` and `"testManagementMode": "combined"` (`"combined"` | `"agent"` | `"student"`) to `.agents/MAUI-Agent-Mode.json` and `Set-Maui-Agent-Mode.ps1/.sh`. Added `Ensure-Test-Project.ps1/.sh/.py` (`xunit.v3` `>= 4.0.3`, `Microsoft.Testing.Platform`, plain `net10.0`/`net11.0` library target) and `Validate-Tests.ps1/.sh/.py` blocking gate + `Learning/Test-Documentation.md`.
+- **Latest-Stable NuGet Enforcement & Official `Google.GenAI` SDK Reference:** Added `https://googleapis.github.io/dotnet-genai/` (`Google.GenAI` `>= 2.2.0`) with mobile `new Client(apiKey: ...)` guardrails, `Validate-Maui-ObsoleteApis` checks (`vertexai: true`, leaked `AIzaSy...` keys, missing Android `INTERNET` permission), and NuGet.org latest-stable verification in `Validate-Maui-Version.ps1/.sh` (with `-Fix`).
+- **Two-Layer DevFlow CLI Provisioning (`-SkipCli`) & Android/Diagram PNG + PDF Blocking Gate:** Added global `.NET MAUI DevFlow CLI` installation, Android 14 smartphone-framed `<ScreenName>-android.png` captures, visual PNG diagram exports (`Screen-Flow.png`, `Architecture-UML.png`), and mandatory PDF validation before `Status: COMPLETE`.
+- **`SetProperty(ref ...)` ViewModel Soft-Gate:** Scoped `SetProperty(ref ...)` detection to `ViewModels/` / `*ViewModel.cs` with a non-blocking `[PEDAGOGICAL WARNING]` when `ref` is not yet mastered in `Learning/Student-Mastery.md`.
+
+### Teacher Upgrade Action
+- Run `-Upgrade` / `--upgrade` on student projects and verify `.agents/MAUI-Agent-Mode.json` contains `"includeTests"` and `"testManagementMode"` (configured via `Set-Maui-Agent-Mode.ps1/.sh` if customizing defaults).
+
+---
+
+## [1.4.1] - 2026-12-02
+
+### Added
+- **.NET 10 / .NET 11 TargetFramework Gating (`Ensure-Maui-DevFlow.py/.ps1/.sh`):** Automatically skips (`[SKIP]`) projects targeting `net9.0` or older so builds never break on unsupported frameworks.
+- **Opt-Out Flags (`-SkipDevFlow`, `-SkipCli`, `-Remove`) & Deterministic Classroom Baseline Pin (`0.1.0-preview.14.26531.2`):** Initial installs always pin `0.1.0-preview.14.26531.2`; online NuGet upgrades occur only when `--upgrade` / `-Upgrade` is explicitly passed.
+- **Optional Python with Auto-Install Attempt & Native Fallback:** `Ensure-Maui-DevFlow.ps1/.sh` falls back to native PowerShell/Bash if Python 3 is unavailable.
+
+### Fixed
+- **Hardened Release Leak Validation (`Validate-Maui-ObsoleteApis.ps1/.sh`):** Rejects negated/widened conditions (`!= 'Debug'`, `#if !DEBUG`, `#else`, `#elif`) and adds a POSIX `awk` fallback in `.sh` when Python is absent.
+
+### Teacher Upgrade Action
+- Run `-Upgrade` / `--upgrade` on student projects; no manual edits required.
+
+---
+
+## [1.4.0] - 2026-12-01
+
+### Added
+- **Automatic Project DevFlow Provisioning (`Ensure-Maui-DevFlow.py/.ps1/.sh`):** Injects `Microsoft.Maui.DevFlow.Agent` under `Debug` in `.csproj` and `#if DEBUG` in `MauiProgram.cs`, with `[RELEASE LEAK]` enforcement and strict precedence over external `dotnet/maui-labs` skills.
+- **Live Stage 7 Verification & Pedagogical Bug Hand-Off:** Uses live `MAUI DevFlow` visual tree inspection and screenshot capture when available, and never auto-fixes UI/binding bugs in `studentCapabilityMode=true`.
+- **Ministry of Education 5-Unit Smartphone Rubric (883589) Refinements:** Tracks Thresholds 1–4, `>= 1` AI path in Section 5, Section 6 topics (excluding Android-only `ContentProvider`), Section 7 DB persistence, and `RESULT: DECLARATION_CHECK_OK` honesty in `Validate-Bagrut-Compliance.py`.
+
+### Teacher Upgrade Action
+- Run `-Upgrade` / `--upgrade` on student projects (pass `-SkipDevFlow` / `--skip-devflow` if opting out of DevFlow).
+
+---
+
+## [1.3.0] - 2026-11-28
+
+### Added
+- **5-Unit Smartphone Programming Rubric (883589) Integration:** Added `references/bagrut-5u-requirements.md`, `Learning/Bagrut-Compliance.md`, and `Validate-Bagrut-Compliance.py/.ps1/.sh`.
+- **Separate AI & External Code Attribution (`Learning/AI-And-External-Code-Attribution.md`):** Prohibited inline `// Generated by AI` comments in `.cs`/`.xaml`, centralizing disclosures, student modifications, oral-exam notes, and APA bibliography.
+- **Automated Mermaid Architecture Diagrams (`Generate-Architecture-Diagrams.py/.ps1/.sh`):** Generates `Screen-Flow.mmd`, `Architecture-UML.mmd`, `Architecture-Diagram-Prompts.md`, and `Architecture-Preview.html`.
+
+### Teacher Upgrade Action
+- Run `-Upgrade` / `--upgrade` on student projects to scaffold `Learning/Bagrut-Compliance.md` and `Learning/AI-And-External-Code-Attribution.md`.
+
+---
+
+## [1.2.0] - 2026-11-25
+
+### Added
+- **Vanilla C# MVVM Policy:** Enforced explicit `INotifyPropertyChanged` and `ICommand`/`Command` (disallowing MVVM source generators while allowing `CommunityToolkit.Maui` UI controls and `WeakReferenceMessenger`).
+- **Two-Track Student Mastery & Anti-Bypass Enforcement:** Separated `Theory evidence` from student-authored `Applied coding evidence` in `Learning/Student-Mastery.md`, blocked chat-based mode switching and `// TODO (Student)` bypasses, and enforced one baton stage per response.
+- **Non-Negotiable SQLite Stack & Cross-Platform Validation Suite:** Standardized on `sqlite-net-pcl` + `SQLiteNetExtensions.Async` and shipped `Validate-Maui-Version`, `Validate-Maui-ObsoleteApis`, `Validate-Maui-XamlResources`, `Audit-DI`, and `scripts/Run-Evals.py`.
+
+### Teacher Upgrade Action
+- Initial baseline release; install with `scripts/Install-Skill.ps1` or `scripts/Install-Skill.sh`.

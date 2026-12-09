@@ -235,11 +235,42 @@ def validate_package_manifests(repo_root: Path) -> list[str]:
         if not p.is_file():
             continue
         rel = p.relative_to(repo_root).as_posix()
-        if rel.startswith(".git/"):
+        if rel.startswith(".git/") or rel.startswith("dist/"):
             continue
         if "__pycache__" in rel or rel.endswith(".pyc"):
             continue
         actual_repo_files.append(rel)
+
+    version_file = repo_root / "VERSION"
+    if not version_file.is_file():
+        errors.append("Missing root VERSION file.")
+        pkg_version = ""
+    else:
+        pkg_version = version_file.read_text(encoding="utf-8-sig").strip()
+
+    # Run scripts/Check-Version.py to enforce single-source VERSION across the repository
+    check_ver_script = repo_root / "scripts/Check-Version.py"
+    if not check_ver_script.is_file():
+        errors.append("Missing scripts/Check-Version.py")
+    else:
+        ver_proc = subprocess.run(
+            [sys.executable, str(check_ver_script), "--root", str(repo_root)],
+            capture_output=True,
+            text=True,
+        )
+        if ver_proc.returncode != 0:
+            errors.append(f"scripts/Check-Version.py failed:\n{ver_proc.stdout}{ver_proc.stderr}".strip())
+
+    changelog_path = repo_root / "CHANGELOG.md"
+    if not changelog_path.is_file():
+        errors.append("Missing CHANGELOG.md")
+    else:
+        cl_text = changelog_path.read_text(encoding="utf-8-sig")
+        for hist_ver in ("1.6.0", "1.5.9", "1.5.8", "1.5.7", "1.5.6", "1.5.5", "1.5.4", "1.5.3", "1.5.2", "1.5.1", "1.5.0", "1.4.1", "1.4.0", "1.3.0", "1.2.0"):
+            if f"## [{hist_ver}]" not in cl_text:
+                errors.append(f"CHANGELOG.md is missing release heading '## [{hist_ver}]'.")
+        if "Vanilla C# MVVM Policy" not in cl_text:
+            errors.append("CHANGELOG.md is missing the Vanilla C# MVVM Policy release note.")
 
     manifest_path = repo_root / "PACKAGE-MANIFEST.md"
     if not manifest_path.is_file():
@@ -248,13 +279,10 @@ def validate_package_manifests(repo_root: Path) -> list[str]:
         mtext = manifest_path.read_text(encoding="utf-8")
         if "__pycache__" in mtext or ".pyc" in mtext:
             errors.append("PACKAGE-MANIFEST.md contains forbidden __pycache__ / .pyc entries.")
-        if "Version: 1.5.9" not in mtext:
-            errors.append("PACKAGE-MANIFEST.md must declare 'Version: 1.5.9'.")
-        for rel_ver in ("1.5.9 Release Notes", "1.5.8 Release Notes", "1.5.7 Release Notes", "1.5.6 Release Notes", "1.5.5 Release Notes", "1.5.4 Release Notes", "1.5.3 Release Notes", "1.5.2 Release Notes", "1.5.1 Release Notes", "1.5.0 Release Notes", "1.4.1 Release Notes", "1.4.0 Release Notes", "1.3.0 Release Notes", "1.2.0 Release Notes"):
-            if rel_ver not in mtext:
-                errors.append(f"PACKAGE-MANIFEST.md is missing section '{rel_ver}'.")
-        if "Vanilla C# MVVM Policy" not in mtext:
-            errors.append("PACKAGE-MANIFEST.md is missing the Vanilla C# MVVM Policy release note.")
+        if pkg_version and f"Version: {pkg_version}" not in mtext:
+            errors.append(f"PACKAGE-MANIFEST.md must declare 'Version: {pkg_version}'.")
+        if "CHANGELOG.md" not in mtext or "VERSIONING.md" not in mtext:
+            errors.append("PACKAGE-MANIFEST.md must point to CHANGELOG.md and VERSIONING.md.")
         m_inv = re.search(
             r"## Complete Package File Inventory \((?P<count>\d+) Files\)\s*```text\n(?P<block>.*?)```",
             mtext,
@@ -282,14 +310,14 @@ def validate_package_manifests(repo_root: Path) -> list[str]:
         cff_text = cff_path.read_text(encoding="utf-8")
         if "cff-version: 1.2.0" not in cff_text:
             errors.append("CITATION.cff must declare 'cff-version: 1.2.0'.")
-        if "version: 1.5.9" not in cff_text:
-            errors.append("CITATION.cff must declare 'version: 1.5.9'.")
+        if pkg_version and f"version: {pkg_version}" not in cff_text:
+            errors.append(f"CITATION.cff must declare 'version: {pkg_version}'.")
 
     readme_path = repo_root / "README.md"
     if readme_path.is_file():
         rtext = readme_path.read_text(encoding="utf-8")
-        if "(v1.5.9)" not in rtext:
-            errors.append("README.md must reference package version '(v1.5.9)'.")
+        if pkg_version and f"(v{pkg_version})" not in rtext:
+            errors.append(f"README.md must reference package version '(v{pkg_version})'.")
 
     comp_root = repo_root / "companion-skills/maui-step-guide-author"
     comp_manifest_path = comp_root / "PACKAGE-MANIFEST.md"
@@ -300,8 +328,8 @@ def validate_package_manifests(repo_root: Path) -> list[str]:
             if p.is_file() and "__pycache__" not in p.as_posix() and not p.name.endswith(".pyc")
         )
         ctext = comp_manifest_path.read_text(encoding="utf-8")
-        if "Version: 1.5.9" not in ctext:
-            errors.append("companion PACKAGE-MANIFEST.md must declare 'Version: 1.5.9'.")
+        if pkg_version and f"Version: {pkg_version}" not in ctext:
+            errors.append(f"companion PACKAGE-MANIFEST.md must declare 'Version: {pkg_version}'.")
         c_inv = re.search(r"## Included Files\s*```text\n(?P<block>.*?)```", ctext, re.DOTALL)
         if not c_inv:
             errors.append("companion PACKAGE-MANIFEST.md missing '## Included Files' text block.")
@@ -881,6 +909,95 @@ def validate_install_and_compliance_scripts(repo_root: Path) -> list[str]:
             good_mmd_issues = vlb_mod.validate_html(good_mmd_html)
             if good_mmd_issues:
                 errors.append(f"Generated Mermaid PNG HTML failed Validate-Learning-Book.py: {good_mmd_issues}")
+
+        # 13. Install & Upgrade version-tracking regression test (.agents/skills/.installed-version + MAJOR warning)
+        pkg_ver = (repo_root / "VERSION").read_text(encoding="utf-8-sig").strip()
+        upg_dir = tmp_path / "upgrade_version_eval"
+        upg_dir.mkdir(parents=True, exist_ok=True)
+        ver_marker = upg_dir / ".agents/skills/.installed-version"
+
+        def run_installer(upgrade: bool) -> subprocess.CompletedProcess[str] | None:
+            if os.name == "nt":
+                pwsh_bin = shutil.which("powershell.exe") or shutil.which("pwsh")
+                if not pwsh_bin:
+                    return None
+                cmd = [
+                    pwsh_bin, "-NoProfile", "-ExecutionPolicy", "Bypass",
+                    "-File", str(repo_root / "scripts/Install-Skill.ps1"),
+                    "-Target", "Project", "-ProjectPath", str(upg_dir), "-SkipDevFlow",
+                ]
+                if upgrade:
+                    cmd.append("-Upgrade")
+                return subprocess.run(cmd, capture_output=True, text=True)
+            else:
+                bash_bin = shutil.which("bash")
+                if not bash_bin:
+                    return None
+                cmd = [
+                    bash_bin, str(repo_root / "scripts/Install-Skill.sh"),
+                    "Project", str(upg_dir), "--skip-devflow",
+                ]
+                if upgrade:
+                    cmd.append("--upgrade")
+                return subprocess.run(cmd, capture_output=True, text=True)
+
+        res_inst = run_installer(upgrade=False)
+        if res_inst is not None:
+            if res_inst.returncode != 0:
+                errors.append(f"Install-Skill fresh install failed: {res_inst.stdout} {res_inst.stderr}")
+            elif not ver_marker.is_file() or ver_marker.read_text(encoding="utf-8").strip() != pkg_ver:
+                errors.append(f"Install-Skill did not record '{pkg_ver}' in .agents/skills/.installed-version.")
+            else:
+                # Minor upgrade: 1.5.9 -> pkg_ver (no MAJOR warning)
+                ver_marker.write_text("1.5.9\n", encoding="utf-8")
+                res_minor = run_installer(upgrade=True)
+                if res_minor is None or res_minor.returncode != 0:
+                    errors.append(f"Install-Skill minor upgrade failed: {res_minor.stdout if res_minor else ''}")
+                else:
+                    minor_out = res_minor.stdout + res_minor.stderr
+                    if f"v1.5.9 -> v{pkg_ver}" not in minor_out:
+                        errors.append(f"Install-Skill minor upgrade missing 'v1.5.9 -> v{pkg_ver}' banner: {minor_out}")
+                    if "[MAJOR UPGRADE WARNING]" in minor_out:
+                        errors.append("Install-Skill emitted unexpected [MAJOR UPGRADE WARNING] on a minor upgrade (1.5.9 -> 1.6.0).")
+
+                # Major upgrade: 0.9.0 -> pkg_ver (MUST emit MAJOR warning)
+                ver_marker.write_text("0.9.0\n", encoding="utf-8")
+                res_major = run_installer(upgrade=True)
+                if res_major is None or res_major.returncode != 0:
+                    errors.append(f"Install-Skill major upgrade failed: {res_major.stdout if res_major else ''}")
+                else:
+                    major_out = res_major.stdout + res_major.stderr
+                    if f"v0.9.0 -> v{pkg_ver}" not in major_out or "[MAJOR UPGRADE WARNING]" not in major_out:
+                        errors.append(f"Install-Skill major upgrade did not emit expected transition + [MAJOR UPGRADE WARNING]: {major_out}")
+
+        # 14. Release ZIP builder regression test (excludes evals/ and Set-Maui-Agent-Mode.*, valid sha256 + release notes)
+        import zipfile
+        zip_out_dir = tmp_path / "dist_eval"
+        res_zip = subprocess.run(
+            [sys.executable, str(repo_root / "scripts/Build-Release-Zip.py"), "--root", str(repo_root), "--output-dir", str(zip_out_dir)],
+            capture_output=True,
+            text=True,
+        )
+        if res_zip.returncode != 0:
+            errors.append(f"Build-Release-Zip.py failed: {res_zip.stdout} {res_zip.stderr}")
+        else:
+            zip_file = zip_out_dir / f"maui-k12-baton-workflow-v{pkg_ver}.zip"
+            sha_file = zip_out_dir / f"maui-k12-baton-workflow-v{pkg_ver}.zip.sha256"
+            notes_file = zip_out_dir / f"release-notes-v{pkg_ver}.md"
+            if not zip_file.is_file() or not sha_file.is_file() or not notes_file.is_file():
+                errors.append("Build-Release-Zip.py did not produce expected .zip, .sha256, and release-notes .md files.")
+            else:
+                with zipfile.ZipFile(zip_file, "r") as zf:
+                    names = zf.namelist()
+                forbidden_zip = [n for n in names if "/evals/" in n or "Set-Maui-Agent-Mode." in n or "__pycache__" in n]
+                if forbidden_zip:
+                    errors.append(f"Build-Release-Zip.py leaked excluded files into release ZIP: {forbidden_zip}")
+                expected_sha = sha256_file(zip_file)
+                if not sha_file.read_text(encoding="utf-8").startswith(expected_sha):
+                    errors.append("Build-Release-Zip.py SHA-256 checksum does not match generated ZIP file.")
+                notes_content = notes_file.read_text(encoding="utf-8")
+                if f"## [{pkg_ver}]" not in notes_content or "### Teacher Upgrade Action" not in notes_content:
+                    errors.append("Build-Release-Zip.py extracted release notes missing version heading or Teacher Upgrade Action.")
 
     return errors
 

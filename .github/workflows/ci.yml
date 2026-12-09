@@ -1,0 +1,28 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Verify VERSION consistency across package
+        run: python3 scripts/Check-Version.py
+
+      - name: Run evals, manifest checks, and install/upgrade regression tests
+        run: python3 scripts/Run-Evals.py --responses scripts/golden-eval-responses.json
+
+      - name: Smoke-test release ZIP build
+        run: python3 scripts/Build-Release-Zip.py --output-dir dist

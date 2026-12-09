@@ -23,9 +23,50 @@ $packageRoot = Split-Path -Parent $scriptDir
 $skillSource = Join-Path $packageRoot "skills\maui-k12-baton-workflow"
 $templateRoot = Join-Path $packageRoot "project-template"
 $companionSource = Join-Path $packageRoot "companion-skills\maui-step-guide-author\skills\maui-step-guide-author"
+$versionFilePath = Join-Path $packageRoot "VERSION"
+$packageVersion = if (Test-Path $versionFilePath) { (Get-Content -LiteralPath $versionFilePath -Raw -Encoding UTF8).Trim() } else { "unknown" }
 
 if (-not (Test-Path $skillSource)) {
     throw "Cannot find skill source: $skillSource"
+}
+
+function Get-MajorVersion([string]$Ver) {
+    if ($Ver -match '^(\d+)\.') {
+        return [int]$Matches[1]
+    }
+    return -1
+}
+
+function Report-UpgradeTransition([string]$SkillsDir, [string]$NewVersion, [bool]$IsUpgrade) {
+    $installedVersionFile = Join-Path $SkillsDir ".installed-version"
+    $oldVersion = $null
+    if (Test-Path $installedVersionFile) {
+        $oldVersion = (Get-Content -LiteralPath $installedVersionFile -Raw -Encoding UTF8).Trim()
+    }
+
+    if (-not [string]::IsNullOrWhiteSpace($oldVersion)) {
+        if ($oldVersion -eq $NewVersion) {
+            Write-Host "MAUI K12 Baton Workflow version: v$NewVersion (already at v$oldVersion)" -ForegroundColor Cyan
+        }
+        else {
+            Write-Host "Upgrading MAUI K12 Baton Workflow: v$oldVersion -> v$NewVersion" -ForegroundColor Cyan
+            $oldMajor = Get-MajorVersion $oldVersion
+            $newMajor = Get-MajorVersion $NewVersion
+            if ($oldMajor -ge 0 -and $newMajor -gt $oldMajor) {
+                Write-Host "[MAJOR UPGRADE WARNING] Upgrading from v$oldVersion to v$NewVersion crosses a MAJOR version boundary. Review CHANGELOG.md ('### Teacher Upgrade Action') and VERSIONING.md for required migration steps." -ForegroundColor Yellow
+            }
+        }
+    }
+    elseif ($IsUpgrade) {
+        Write-Host "Upgrading MAUI K12 Baton Workflow: (pre-1.6.0 / unknown) -> v$NewVersion" -ForegroundColor Cyan
+    }
+}
+
+function Write-InstalledVersion([string]$SkillsDir, [string]$NewVersion) {
+    New-Item -ItemType Directory -Force -Path $SkillsDir | Out-Null
+    $installedVersionFile = Join-Path $SkillsDir ".installed-version"
+    [System.IO.File]::WriteAllText($installedVersionFile, "$NewVersion`n", (New-Object System.Text.UTF8Encoding($false)))
+    Write-Host "Recorded installed version ($NewVersion) in: $installedVersionFile"
 }
 
 function Replace-DirectoryClean($Source, $Destination, [bool]$ExcludeEvals = $false) {
@@ -129,14 +170,18 @@ if ($Target -eq "Project") {
     Install-OrUpgradeAgentsMd (Join-Path $templateRoot "AGENTS.md") (Join-Path $resolvedProject "AGENTS.md") $Upgrade.IsPresent
 
     $projectAgents = Join-Path $resolvedProject ".agents"
-    $projectSkillDest = Join-Path $projectAgents "skills\maui-k12-baton-workflow"
+    $projectSkillsDir = Join-Path $projectAgents "skills"
+    $projectSkillDest = Join-Path $projectSkillsDir "maui-k12-baton-workflow"
     $projectTemplateDest = Join-Path $projectAgents "templates"
     $projectLearningDest = Join-Path $resolvedProject "Learning"
     $projectScriptsDest = Join-Path $resolvedProject "Scripts"
 
+    Report-UpgradeTransition $projectSkillsDir $packageVersion $Upgrade.IsPresent
+
     Replace-DirectoryClean $skillSource $projectSkillDest $true
     Replace-DirectoryClean (Join-Path $templateRoot ".agents\templates") $projectTemplateDest
-    Copy-CompanionSkill (Join-Path $projectAgents "skills\maui-step-guide-author") $true
+    Copy-CompanionSkill (Join-Path $projectSkillsDir "maui-step-guide-author") $true
+    Write-InstalledVersion $projectSkillsDir $packageVersion
 
     Sync-ProjectScripts (Join-Path $templateRoot "Scripts") (Join-Path $companionSource "scripts") $projectScriptsDest $Upgrade.IsPresent
 
@@ -183,23 +228,29 @@ if ($Target -eq "Project") {
         & $ensureDevFlow @devFlowArgs
     }
 
-    Write-Host "Installed MAUI K12 Baton Workflow into project: $resolvedProject" -ForegroundColor Green
+    Write-Host "Installed MAUI K12 Baton Workflow (v$packageVersion) into project: $resolvedProject" -ForegroundColor Green
     return
 }
 
 if ($Target -eq "Codex") {
-    $dest = Join-Path $env:USERPROFILE ".codex\skills\maui-k12-baton-workflow"
+    $skillsDir = Join-Path $env:USERPROFILE ".codex\skills"
+    $dest = Join-Path $skillsDir "maui-k12-baton-workflow"
+    Report-UpgradeTransition $skillsDir $packageVersion $Upgrade.IsPresent
     Replace-DirectoryClean $skillSource $dest
-    Copy-CompanionSkill (Join-Path $env:USERPROFILE ".codex\skills\maui-step-guide-author")
-    Write-Host "Installed Codex skill: $dest"
+    Copy-CompanionSkill (Join-Path $skillsDir "maui-step-guide-author")
+    Write-InstalledVersion $skillsDir $packageVersion
+    Write-Host "Installed Codex skill (v$packageVersion): $dest"
     return
 }
 
 if ($Target -eq "ClaudeCode") {
-    $dest = Join-Path $env:USERPROFILE ".claude\skills\maui-k12-baton-workflow"
+    $skillsDir = Join-Path $env:USERPROFILE ".claude\skills"
+    $dest = Join-Path $skillsDir "maui-k12-baton-workflow"
+    Report-UpgradeTransition $skillsDir $packageVersion $Upgrade.IsPresent
     Replace-DirectoryClean $skillSource $dest
-    Copy-CompanionSkill (Join-Path $env:USERPROFILE ".claude\skills\maui-step-guide-author")
-    Write-Host "Installed Claude Code skill: $dest"
+    Copy-CompanionSkill (Join-Path $skillsDir "maui-step-guide-author")
+    Write-InstalledVersion $skillsDir $packageVersion
+    Write-Host "Installed Claude Code skill (v$packageVersion): $dest"
     Write-Host "Also copy CLAUDE.md or project-template\AGENTS.md into the target project root."
     return
 }
