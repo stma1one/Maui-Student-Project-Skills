@@ -10,12 +10,13 @@ Status: classroom-ready
 
 Reusable agent workflow for .NET MAUI high-school student projects. It prevents coding agents from overwhelming students by splitting feature work into planning, confirmation, concept teaching, ownership negotiation, execution, code learning review, and verification stages, with optional live MAUI DevFlow runtime verification (when installed and supported on the active target platform), Ministry of Education 5-unit (883589) compliance tracking, and source-grounded Hebrew learning books and validated PDF compilation (`Docs/MAUI-Learning-Book.pdf`).
 
-## Complete Package File Inventory (95 Files)
+## Complete Package File Inventory (97 Files)
 
 ```text
 .gitattributes
 .github/workflows/ci.yml
 .github/workflows/release.yml
+.github/workflows/upgrade-test.yml
 .gitignore
 AGENTS.md
 AUTHORS.md
@@ -108,6 +109,7 @@ skills/maui-k12-baton-workflow/evals/evals.json
 skills/maui-k12-baton-workflow/references/bagrut-5u-requirements.md
 skills/maui-k12-baton-workflow/references/maui-specialist-guardrails.md
 skills/maui-k12-baton-workflow/references/student-capability-gates.md
+tests/upgrade/test_upgrade.py
 ```
 
 ## Skill Metadata
