@@ -94,6 +94,17 @@ function Copy-FileIfMissing($Source, $Destination) {
     Write-Host "Created: $Destination"
 }
 
+function Get-Sha256Hex([string]$FilePath) {
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        $bytes = [System.IO.File]::ReadAllBytes($FilePath)
+        return ([System.BitConverter]::ToString($sha.ComputeHash($bytes))).Replace("-", "")
+    }
+    finally {
+        $sha.Dispose()
+    }
+}
+
 function Install-OrUpgradeAgentsMd($Source, $Destination, [bool]$IsUpgrade) {
     if (-not (Test-Path $Destination)) {
         Copy-Item -LiteralPath $Source -Destination $Destination
@@ -101,8 +112,8 @@ function Install-OrUpgradeAgentsMd($Source, $Destination, [bool]$IsUpgrade) {
         return
     }
 
-    $srcHash = (Get-FileHash -LiteralPath $Source -Algorithm SHA256).Hash
-    $dstHash = (Get-FileHash -LiteralPath $Destination -Algorithm SHA256).Hash
+    $srcHash = Get-Sha256Hex $Source
+    $dstHash = Get-Sha256Hex $Destination
     if ($srcHash -eq $dstHash) {
         Write-Host "AGENTS.md is already up to date."
         return
@@ -127,8 +138,8 @@ function Sync-ProjectScripts($TemplateScriptsDir, $CompanionScriptsDir, $Destina
             Write-Host "Upgraded script: $destFile"
         }
         else {
-            $srcHash = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash
-            $dstHash = (Get-FileHash -LiteralPath $destFile -Algorithm SHA256).Hash
+            $srcHash = Get-Sha256Hex $_.FullName
+            $dstHash = Get-Sha256Hex $destFile
             if ($srcHash -ne $dstHash) {
                 Write-Host "NOTICE: Script '$($_.Name)' differs from package version. Re-run with -Upgrade to overwrite." -ForegroundColor Yellow
             }

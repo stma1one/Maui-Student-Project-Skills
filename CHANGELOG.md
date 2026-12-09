@@ -6,6 +6,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [1.8.1] - 2026-12-09
+
+### Fixed
+- **Windows PowerShell 5.1-under-PowerShell 7 `Get-FileHash` Failure (`scripts/Install-Skill.ps1`):** Replaced `Get-FileHash` (which fails with `CommandNotFoundException` when `powershell.exe` 5.1 inherits a PowerShell 7 `PSModulePath`, such as on GitHub Actions `windows-latest` or VS Code `pwsh` terminals) with a self-contained .NET `Get-Sha256Hex` helper using `[System.Security.Cryptography.SHA256]::Create()`.
+
+### Teacher Upgrade Action
+- No manual action required; simply re-run `Install-Skill.ps1 -Upgrade` if upgrading from a PowerShell 7 / VS Code terminal.
+
+---
+
 ## [1.8.0] - 2026-12-09
 
 ### Added
