@@ -6,6 +6,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [1.9.2] - 2026-12-09
+
+### Fixed
+- **Cross-File Consistency (`project-template/AGENTS.md`, `CLAUDE.md`, `project-template/.agents/templates/phase-status-template.md`):** Synchronized all three secondary instruction/template files with the `v1.9.1` rules in `SKILL.md` and `references/student-capability-gates.md`:
+  - Removed `"I do not know"` from bypass-attempt phrasing and added the diagnostic repeated-`"I do not know"` guidance.
+  - Added the explicit Exit-Contract transition clarification (`CONCEPT_TUTOR -> OWNERSHIP_NEGOTIATOR` and `CODE_LEARNING_REVIEWER -> VERIFICATION_AUDITOR` count as one stage; skipping stages remains forbidden) to `project-template/AGENTS.md` and `CLAUDE.md`.
+  - Noted that bypass phrases are illustrative examples only and that the underlying authority, evidence, and single-stage rules govern novel phrasings.
+
+### Teacher Upgrade Action
+- Run `Install-Skill.ps1 -Target Project -ProjectPath <path> -Upgrade` (or `Install-Skill.sh Project <path> --upgrade`) and merge `AGENTS.md.new` into `AGENTS.md` if you want the updated wording in existing student projects.
+
+---
+
 ## [1.9.1] - 2026-12-09
 
 ### Changed

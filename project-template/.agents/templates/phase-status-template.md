@@ -72,7 +72,7 @@ Status: CONCEPT_GATE_PENDING
 
 ## Baton Stage: Stuck Student Support
 
-Use this when the student says "I do not know", "continue", "do it", "my teacher said it is fine", or gives another bypass answer during a concept gate.
+Use this when the student is stuck (e.g., says `"I do not know"` — treated diagnostically, asking what they *do* understand and where they are stuck if repeated) or gives a bypass reply (illustrative examples such as `"continue"`, `"do it"`, `"my teacher said it is fine"`, or any novel phrasing violating the authority/evidence rules) during a concept gate.
 
 ```text
 Mode: MAXIMIZE STUDENT CAPABILITY

@@ -271,7 +271,7 @@ def validate_package_manifests(repo_root: Path) -> list[str]:
         errors.append("Missing CHANGELOG.md")
     else:
         cl_text = changelog_path.read_text(encoding="utf-8-sig")
-        for hist_ver in ("1.9.1", "1.9.0", "1.8.1", "1.8.0", "1.7.0", "1.6.0", "1.5.9", "1.5.8", "1.5.7", "1.5.6", "1.5.5", "1.5.4", "1.5.3", "1.5.2", "1.5.1", "1.5.0", "1.4.1", "1.4.0", "1.3.0", "1.2.0"):
+        for hist_ver in ("1.9.2", "1.9.1", "1.9.0", "1.8.1", "1.8.0", "1.7.0", "1.6.0", "1.5.9", "1.5.8", "1.5.7", "1.5.6", "1.5.5", "1.5.4", "1.5.3", "1.5.2", "1.5.1", "1.5.0", "1.4.1", "1.4.0", "1.3.0", "1.2.0"):
             if f"## [{hist_ver}]" not in cl_text:
                 errors.append(f"CHANGELOG.md is missing release heading '## [{hist_ver}]'.")
         if "Vanilla C# MVVM Policy" not in cl_text:
