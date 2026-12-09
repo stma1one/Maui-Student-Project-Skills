@@ -76,3 +76,8 @@ This enables:
    git push origin main --tags
    ```
 6. GitHub Actions (`.github/workflows/release.yml`) automatically verifies the tag against `VERSION`, runs all evals and upgrade tests, builds `dist/maui-k12-baton-workflow-vX.Y.Z.zip` (excluding `evals/` and `Set-Maui-Agent-Mode.*`) + `.sha256`, and publishes the GitHub Release with the extracted `CHANGELOG.md` notes.
+7. **Post-Push CI Verification (Mandatory):** After pushing, verify all triggered GitHub Actions workflows (`CI`, `Upgrade Safety Test` on both `ubuntu-latest` and `windows-latest`, and `Release`) finish with `success` before reporting completion:
+   ```bash
+   gh run list --limit 5
+   gh run watch <run-id> --compact --exit-status
+   ```

@@ -44,6 +44,7 @@ PACKAGE-MANIFEST.md
 ```
 
 Run `python3 scripts/Check-Version.py` and `python3 scripts/Run-Evals.py` to validate version parity, all `evals.json` files, assertion schemas, referenced files, and shared script hashes.
+After pushing commits or release tags to GitHub, ALWAYS verify that all triggered GitHub Actions workflows (`CI`, `Upgrade Safety Test` on both `ubuntu-latest` and `windows-latest`, and `Release`) complete with `success` (`gh run list --limit 5` / `gh run watch <run-id> --exit-status`) before reporting completion.
 The package should install and upgrade cleanly in both new and existing .NET MAUI student projects.
 
 ## Distribution Goal
