@@ -6,6 +6,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [1.9.1] - 2026-12-09
+
+### Changed
+- **Diagnostic Handling of Repeated `"I do not know"` Replies (`SKILL.md` & `references/student-capability-gates.md`):** Separated `"I do not know"` / `"אני לא יודע"` from bypass-attempt labels. On the first `"I do not know"`, apply the Graduated Help Ladder normally; on a repeated `"I do not know"`, ask the student to state what they *do* understand so far and which exact word, line, or step is blocking them instead of guessing or assuming evasion.
+- **Clarified Single-Stage Stop vs. Explicit Exit-Contract Transitions (`SKILL.md`):** Explicitly stated that closing a stage's Exit Contract (with verified student evidence) and opening the immediately following stage in the same response counts as a valid single-stage response **only** where the Exit Contract permits it (`CONCEPT_TUTOR -> OWNERSHIP_NEGOTIATOR` and `CODE_LEARNING_REVIEWER -> VERIFICATION_AUDITOR`), while skipping stages remains forbidden.
+- **Non-Exhaustive Bypass Examples Clarification (`SKILL.md` & `references/student-capability-gates.md`):** Explicitly clarified that listed bypass phrases are illustrative examples only and that the underlying authority, evidence, and single-stage rules govern any novel student phrasing.
+
+### Teacher Upgrade Action
+- Run `Install-Skill.ps1 -Target Project -ProjectPath <path> -Upgrade` (or `Install-Skill.sh Project <path> --upgrade`) to refresh `.agents/skills/maui-k12-baton-workflow/`; no manual edits to student `Learning/` files are required.
+
+---
+
 ## [1.9.0] - 2026-12-09
 
 ### Added
