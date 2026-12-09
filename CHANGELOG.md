@@ -6,6 +6,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [1.8.0] - 2026-12-09
+
+### Added
+- **Dedicated Class Member Tables Before Code & `<mark>` Diff Highlighting (`guide-template.md` & `Generate-Learning-Book-Pdf.py`):** Required every class in student guides to have its own dedicated member table (`### שדות, תכונות ופעולות ב-<ClassName>`) placed **above** its code block (never merged across classes or placed after code), and standardized edits to existing files on `<mark>...</mark>` inside print-safe `<pre>` blocks (with `white-space: pre-wrap; overflow-wrap: anywhere;` and warm `#fef08a` print-safe highlight styling).
+- **RTL Arrow Safety, High-Contrast Light Theme & Standalone Print CSS (`html-mockup-guide.md`):** Added mandatory `direction: ltr; unicode-bidi: isolate;` rules for arrows and English transition labels inside `dir="rtl"` HTML diagrams, standardized diagram panels on high-contrast light `#f8fafc` backgrounds for PDF readability, and added `@media print` A4 rules for wide standalone HTML diagrams.
+- **Relative Cross-PDF Link Normalization (`LINK_URI`) & Windows PDF Lock Handling (`Generate-Learning-Book-Pdf.py`):** Renders PDFs to a temporary directory first (catching Windows `PermissionError` / `WinError 32` with a clear message if the target PDF is open in a viewer) and post-processes local `file://` / `LINK_GOTOR` `.pdf` links into clickable relative `LINK_URI` annotations via PyMuPDF.
+- **Avoid Hardcoding Volatile Vendor Key Prefixes (`maui-specialist-guardrails.md`):** Documented that app validators and assignments must not hardcode vendor key prefixes like `StartsWith("AIza")` (newer Google keys may use `AQ.` or other prefixes) and should validate meaningful invariants instead.
+
+### Changed
+- **Clean Visual-Only Diagram Auto-Embedding & Zero Test-Class UML Clutter (`Generate-Learning-Book-Pdf.py` & `Generate-Architecture-Diagrams.py`):** `Generate-Learning-Book-Pdf.py` no longer auto-appends `Architecture-Diagram-Prompts.md` into the PDF and embeds only clean visual PNG diagrams (`Architecture-Overview.png`, `Screen-Flow.png`, `Architecture-UML*.png`) once (preventing duplication). `Generate-Architecture-Diagrams.py` now excludes `*.Tests`, `Tests/`, `Fakes/`, and `*Tests.cs` from architecture UML class diagrams.
+
+### Teacher Upgrade Action
+- Run `Install-Skill.ps1 -Target Project -ProjectPath <path> -Upgrade` (or `Install-Skill.sh Project <path> --upgrade`) on existing projects to receive the updated guide templates and PDF/UML scripts; no manual edits to student `Learning/` files are required.
+
+---
+
 ## [1.7.0] - 2026-12-09
 
 ### Added

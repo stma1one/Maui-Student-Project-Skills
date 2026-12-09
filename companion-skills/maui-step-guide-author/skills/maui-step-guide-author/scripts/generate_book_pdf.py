@@ -16,6 +16,8 @@ import re
 import json
 import html
 import base64
+import shutil
+import tempfile
 import datetime
 import argparse
 import subprocess
@@ -790,6 +792,33 @@ def generate_html_document(combined_md: str, project_info: dict, learning_dir: P
       unicode-bidi: normal;
     }}
 
+    /* Custom <pre> blocks (e.g. diff views with <mark> highlights) — Print-Safe Wrapping */
+    pre:not(.highlight) {{
+      direction: ltr;
+      text-align: left;
+      margin: 14px 0;
+      padding: 10px 14px;
+      background: #f8fafc;
+      color: #1e293b;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-family: 'Fira Code', Consolas, monospace;
+      font-size: 8.5pt;
+      line-height: 1.45;
+      white-space: pre-wrap;
+      word-break: break-word;
+      overflow-wrap: anywhere;
+      overflow-x: hidden;
+    }}
+
+    mark {{
+      background: #fef08a;
+      color: #0f172a;
+      padding: 1px 3px;
+      border-radius: 3px;
+      font-weight: 600;
+    }}
+
     /* Tables — Print-Safe, No Clipped Columns, No Mid-Identifier Line Breaks */
     table {{
       width: 100%;
@@ -1055,6 +1084,69 @@ def ensure_dependencies(include_validation: bool) -> None:
         )
 
 
+def fix_relative_pdf_links(pdf_path: Path, docs_dir: Path) -> int:
+    """Convert local file:// or LINK_GOTOR .pdf annotations into clickable relative LINK_URI annotations."""
+    try:
+        import fitz  # PyMuPDF
+        from urllib.parse import unquote, urlparse
+    except ImportError:
+        return 0
+
+    converted = 0
+    doc = fitz.open(str(pdf_path))
+    try:
+        dirty = False
+        for page in doc:
+            for link in list(page.get_links()):
+                kind = link.get("kind")
+                uri = str(link.get("uri") or "")
+                file_ref = str(link.get("file") or "")
+                target_path: Path | None = None
+
+                if kind == fitz.LINK_URI and uri.lower().startswith("file://") and uri.lower().split("#")[0].endswith(".pdf"):
+                    parsed = urlparse(uri)
+                    raw_path = unquote(parsed.path)
+                    if os.name == "nt" and raw_path.startswith("/") and len(raw_path) > 2 and raw_path[2] == ":":
+                        raw_path = raw_path[1:]
+                    target_path = Path(raw_path)
+                elif kind in (fitz.LINK_GOTOR, fitz.LINK_LAUNCH) and file_ref.lower().endswith(".pdf"):
+                    cand = Path(file_ref)
+                    target_path = cand if cand.is_absolute() else (docs_dir / cand)
+
+                if target_path is not None and target_path.exists():
+                    try:
+                        rel_str = os.path.relpath(target_path.resolve(), docs_dir.resolve()).replace("\\", "/")
+                    except ValueError:
+                        continue
+                    if not rel_str.startswith("."):
+                        rel_str = f"./{rel_str}"
+                    new_link = {
+                        "kind": fitz.LINK_URI,
+                        "from": link["from"],
+                        "uri": rel_str,
+                    }
+                    page.delete_link(link)
+                    page.insert_link(new_link)
+                    converted += 1
+                    dirty = True
+        if dirty:
+            doc.saveIncr() if pdf_path.stat().st_size > 0 else doc.save(str(pdf_path))
+    except Exception:
+        # Fallback: full rewrite to temp file if incremental save is unsupported
+        try:
+            tmp_rewrite = pdf_path.with_suffix(".links.pdf")
+            doc.save(str(tmp_rewrite))
+            doc.close()
+            shutil.move(str(tmp_rewrite), str(pdf_path))
+            return converted
+        except Exception:
+            return converted
+    finally:
+        if not doc.is_closed:
+            doc.close()
+    return converted
+
+
 def main():
     parser = argparse.ArgumentParser(description="Generate MAUI Learning Book PDF.")
     parser.add_argument("--project-root", help="Path to MAUI repository root", default=None)
@@ -1108,11 +1200,26 @@ def main():
     else:
         combined_md = f"# ספר הלמידה – {project_info['app_name']}\n\n"
 
-    # Auto-include visual Architecture & UML Diagrams chapter if Learning/Diagrams/Architecture-Diagram-Prompts.md exists
-    diagrams_md = learning_dir / "Diagrams/Architecture-Diagram-Prompts.md"
-    if diagrams_md.is_file() and "Screen-Flow.png" not in combined_md and "Architecture-UML.png" not in combined_md:
-        diag_text = diagrams_md.read_text(encoding="utf-8", errors="ignore")
-        combined_md += "\n\n---\n\n" + diag_text
+    # Auto-embed clean visual Architecture & UML PNG diagrams once (never append Architecture-Diagram-Prompts.md)
+    images_dir = learning_dir / "Images"
+    if images_dir.is_dir():
+        diagram_candidates: list[tuple[str, str]] = [
+            ("Architecture-Overview.png", "מבט-על על הארכיטקטורה"),
+            ("Screen-Flow.png", "תרשים זרימת מסכים (Screen Flow)"),
+        ]
+        for uml_png in sorted(images_dir.glob("Architecture-UML*.png")):
+            diagram_candidates.append((uml_png.name, f"תרשים מחלקות ({uml_png.stem})"))
+
+        missing_diagrams = [
+            (fname, title)
+            for fname, title in diagram_candidates
+            if (images_dir / fname).is_file() and fname not in combined_md
+        ]
+        if missing_diagrams:
+            parts = ["\n\n---\n\n# תרשימי ארכיטקטורה ומחלקות (Architecture & UML)\n"]
+            for fname, title in missing_diagrams:
+                parts.append(f"\n## {title}\n\n![{title}](Images/{fname})\n")
+            combined_md += "".join(parts)
 
     # Auto-discover all guides in Learning/Guides/ (excluding README index)
     if guides_dir.exists():
@@ -1156,19 +1263,40 @@ def main():
     print(f"Using browser executable: {chrome_bin}")
     print(f"Generating PDF via headless print...")
 
-    cmd = [
-        chrome_bin,
-        "--headless=new",
-        "--disable-gpu",
-        "--no-pdf-header-footer",
-        f"--print-to-pdf={output_pdf}",
-        str(output_html)
-    ]
+    # Render to a temporary file first so Windows PDF viewer locks (WinError 32) are handled gracefully
+    with tempfile.TemporaryDirectory(prefix="maui-book-pdf-") as tmp_pdf_dir:
+        staged_pdf = Path(tmp_pdf_dir) / output_pdf.name
+        cmd = [
+            chrome_bin,
+            "--headless=new",
+            "--disable-gpu",
+            "--no-pdf-header-footer",
+            f"--print-to-pdf={staged_pdf}",
+            str(output_html)
+        ]
 
-    result = subprocess.run(cmd, capture_output=True, text=True)
-    if result.returncode != 0:
-        print(f"Error generating PDF: {result.stderr}")
-        sys.exit(result.returncode)
+        result = subprocess.run(cmd, capture_output=True, text=True)
+        if result.returncode != 0:
+            print(f"Error generating PDF: {result.stderr}")
+            sys.exit(result.returncode)
+
+        if not staged_pdf.exists():
+            print("Error: PDF file was not created.")
+            return 1
+
+        converted_links = fix_relative_pdf_links(staged_pdf, output_pdf.parent)
+        if converted_links > 0:
+            print(f"Normalized {converted_links} cross-PDF link(s) to relative LINK_URI annotations.")
+
+        try:
+            shutil.copy2(staged_pdf, output_pdf)
+        except PermissionError:
+            print(
+                f"Error: Cannot overwrite '{output_pdf}' because it is currently open/locked by another program (e.g., PDF viewer). "
+                "Close the PDF viewer and re-run Generate-Learning-Book-Pdf.py.",
+                file=sys.stderr,
+            )
+            return 5
 
     if output_pdf.exists():
         size_kb = output_pdf.stat().st_size / 1024

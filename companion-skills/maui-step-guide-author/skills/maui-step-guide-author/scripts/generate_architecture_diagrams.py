@@ -35,6 +35,19 @@ def strip_comments(code: str) -> str:
     return re.sub(r"//.*$", "", code, flags=re.MULTILINE)
 
 
+def is_test_source(cs_file: Path, project_root: Path) -> bool:
+    try:
+        parts = cs_file.relative_to(project_root).parts
+    except ValueError:
+        parts = cs_file.parts
+    for part in parts[:-1]:
+        low = part.lower()
+        if low in {"tests", "test", "fakes", "mocks"} or low.endswith(".tests") or low.endswith(".test"):
+            return True
+    stem_low = cs_file.stem.lower()
+    return stem_low.endswith("tests") or stem_low.endswith("test")
+
+
 def scan_classes(project_root: Path) -> list[dict[str, object]]:
     classes: list[dict[str, object]] = []
     cs_files = [
@@ -43,6 +56,7 @@ def scan_classes(project_root: Path) -> list[dict[str, object]]:
         and "/obj/" not in p.as_posix()
         and "/Scripts/" not in p.as_posix()
         and "/Platforms/" not in p.as_posix()
+        and not is_test_source(p, project_root)
     ]
 
     class_re = re.compile(
