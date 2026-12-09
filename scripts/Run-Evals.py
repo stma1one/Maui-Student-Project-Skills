@@ -271,7 +271,7 @@ def validate_package_manifests(repo_root: Path) -> list[str]:
         errors.append("Missing CHANGELOG.md")
     else:
         cl_text = changelog_path.read_text(encoding="utf-8-sig")
-        for hist_ver in ("1.8.1", "1.8.0", "1.7.0", "1.6.0", "1.5.9", "1.5.8", "1.5.7", "1.5.6", "1.5.5", "1.5.4", "1.5.3", "1.5.2", "1.5.1", "1.5.0", "1.4.1", "1.4.0", "1.3.0", "1.2.0"):
+        for hist_ver in ("1.9.0", "1.8.1", "1.8.0", "1.7.0", "1.6.0", "1.5.9", "1.5.8", "1.5.7", "1.5.6", "1.5.5", "1.5.4", "1.5.3", "1.5.2", "1.5.1", "1.5.0", "1.4.1", "1.4.0", "1.3.0", "1.2.0"):
             if f"## [{hist_ver}]" not in cl_text:
                 errors.append(f"CHANGELOG.md is missing release heading '## [{hist_ver}]'.")
         if "Vanilla C# MVVM Policy" not in cl_text:
@@ -914,6 +914,43 @@ def validate_install_and_compliance_scripts(repo_root: Path) -> list[str]:
             good_mmd_issues = vlb_mod.validate_html(good_mmd_html)
             if good_mmd_issues:
                 errors.append(f"Generated Mermaid PNG HTML failed Validate-Learning-Book.py: {good_mmd_issues}")
+
+            # 12b. Table over-shrunk & diagram aspect-ratio-risk + 4-swimlane diagram regression test
+            v19_dir = tmp_path / "v19_eval"
+            v19_dir.mkdir(parents=True, exist_ok=True)
+            bad_v19_html = v19_dir / "bad_v19.html"
+            bad_v19_html.write_text(
+                '<!doctype html><html><body>'
+                '<table style="zoom:0.65;"><thead><tr><th>ColA</th><th>ColB</th></tr></thead><tbody><tr><td>1</td><td>2</td></tr></tbody></table>'
+                '<img alt="Architecture-UML.png" src="data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' width=\'200\' height=\'600\'><rect width=\'200\' height=\'600\' fill=\'blue\'/></svg>" />'
+                '</body></html>',
+                encoding="utf-8",
+            )
+            bad_v19_kinds = {str(i.get("kind")) for i in vlb_mod.validate_html(bad_v19_html)}
+            for expected_kind in ("table-over-shrunk", "diagram-aspect-ratio-risk"):
+                if expected_kind not in bad_v19_kinds:
+                    errors.append(f"Validate-Learning-Book.py did not catch '{expected_kind}': {bad_v19_kinds}")
+
+            long_code_md = (
+                "# בדיקת טבלאות עם ביטויי קוד ארוכים\n\n"
+                "| שכבה | קובץ | רישום DI / שימוש |\n"
+                "| :--- | :--- | :--- |\n"
+                "| `Services` | `TaskService.cs` | `builder.Services.AddSingleton<ITaskService, TaskService>();` |\n"
+                "| `Views` | `MainPage.xaml` | `Shell.Current.GoToAsync(\"///DetailsPage\");` |\n"
+            )
+            long_code_html = gen_mod.generate_html_document(
+                long_code_md,
+                {"app_name": "WrapApp", "footer_text": "Custom Course Footer 2026"},
+                v19_dir,
+                [],
+            )
+            if "Custom Course Footer 2026" not in long_code_html:
+                errors.append("Generate-Learning-Book-Pdf.py did not inject custom footer_text into @page CSS.")
+            good_v19_html = v19_dir / "good_v19.html"
+            good_v19_html.write_text(long_code_html, encoding="utf-8")
+            good_v19_issues = vlb_mod.validate_html(good_v19_html)
+            if good_v19_issues:
+                errors.append(f"Long multi-word code table failed Validate-Learning-Book.py (expected zoom >= 0.85): {good_v19_issues}")
 
         # 13. Install & Upgrade version-tracking regression test (.agents/skills/.installed-version + MAJOR warning)
         pkg_ver = (repo_root / "VERSION").read_text(encoding="utf-8-sig").strip()

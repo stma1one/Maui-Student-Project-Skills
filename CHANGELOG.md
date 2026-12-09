@@ -6,6 +6,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [1.9.0] - 2026-12-09
+
+### Added
+- **4-Swimlane Horizontal UML, Dedicated SVG `Screen-Flow.png` & Dedicated `Architecture-Overview.png` (`Generate-Architecture-Diagrams.py`):** Removed raw Mermaid `<pre>` blocks from all captured PNG containers (keeping `.mmd` sources strictly in `Learning/Diagrams/`). Grouped scanned C# types into 4 horizontal color-coded swimlanes (`Views` Indigo, `ViewModels` Purple, `Services/Constants/DI` Teal, `Models` Blue / `DTOs` Amber) at `1360px` width with inter-layer flow bands (`Data Binding & ICommand`, `DI Injection`, `ORM / SQL / API`) and an LTR-isolated bottom legend. Added a dedicated SVG tree `Screen-Flow.png` (`AppShell` -> screen cards + ViewModels) and a dedicated 4-layer `Architecture-Overview.png` with a DI Container + xUnit v3 side column.
+- **Configurable Non-Overlapping Footer (`--footer-text` in `Generate-Learning-Book-Pdf.py`):** Added optional `--footer-text` CLI flag injected cleanly into `@page { @bottom-left }` CSS with zero double-footer overlap.
+- **New Regression Guards (`Validate-Learning-Book.py`):** Added `table-over-shrunk` (fails if any table is scaled below `zoom < 0.85` for A4 print) and `diagram-aspect-ratio-risk` (fails if `Architecture-UML*.png` or `Architecture-Overview*.png` exceeds `naturalHeight / naturalWidth > 1.6`, while leaving portrait mobile screenshots unaffected).
+
+### Fixed
+- **Table Over-Shrinking (`zoom: 0.56`) in `Generate-Learning-Book-Pdf.py`:** Scoped `white-space: nowrap` (`.code-nowrap`) strictly to short single-token code identifiers (`!/\s/.test(txt) && txt.length <= 32`) and applied `.code-wrap` (`white-space: normal; overflow-wrap: break-word;`) to long multi-word code expressions inside tables so tables stay at full readable size (`zoom >= 0.85`).
+
+### Teacher Upgrade Action
+- Run `Install-Skill.ps1 -Target Project -ProjectPath <path> -Upgrade` (or `Install-Skill.sh Project <path> --upgrade`) and re-run `Generate-Architecture-Diagrams.py` + `Generate-Learning-Book-Pdf.py` to refresh visual PNGs and table sizing.
+
+---
+
 ## [1.8.1] - 2026-12-09
 
 ### Fixed

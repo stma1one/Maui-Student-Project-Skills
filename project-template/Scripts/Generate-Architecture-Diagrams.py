@@ -227,28 +227,133 @@ def build_screen_flow_mermaid(screens: list[str], edges: list[tuple[str, str, st
     return "\n".join(lines) + "\n"
 
 
-def build_visual_flow_html(screens: list[str], edges: list[tuple[str, str, str]]) -> str:
-    """Build a self-contained visual flowchart (HTML/SVG) that renders cleanly offline without external CDNs."""
-    edge_items = []
-    for src, dst, label in edges:
-        edge_items.append(
-            f'<div class="flow-edge">'
-            f'<span class="flow-node">{html.escape(src)}</span>'
-            f'<span class="flow-arrow"><span class="flow-label">{html.escape(label)}</span>&#8594;</span>'
-            f'<span class="flow-node flow-target">{html.escape(dst)}</span>'
-            f"</div>"
+def classify_swimlane(c: dict[str, object]) -> str:
+    """Group a scanned C# type into one of the 4 horizontal architecture swimlanes."""
+    name = str(c.get("name", ""))
+    layer = str(c.get("layer", "Other"))
+    low = name.lower()
+    if layer in {"Views", "Drawables", "Controls"} or low.endswith("page") or low == "appshell" or low.endswith("view"):
+        return "views"
+    if layer in {"ViewModels", "Converters"} or low.endswith("viewmodel") or low.endswith("converter"):
+        return "viewmodels"
+    if layer in {"Services", "Extensions", "Helpers"} or low.endswith("service") or low.endswith("repository") or low.endswith("constants") or low.endswith("extensions") or low == "mauiprogram" or str(c.get("kind", "")) == "interface":
+        return "services"
+    return "models"
+
+
+def build_visual_overview_html(classes: list[dict[str, object]], screens: list[str]) -> str:
+    """Build a dedicated wide 4-layer Architecture Overview diagram with DI Container & Unit Tests side column."""
+    buckets: dict[str, list[str]] = {"views": [], "viewmodels": [], "services": [], "models": []}
+    for c in classes:
+        buckets[classify_swimlane(c)].append(str(c["name"]))
+
+    def pills(items: list[str], fallback: str, cls: str) -> str:
+        chosen = items[:8] if items else [fallback]
+        return "".join(f'<span class="ov-pill {cls}" dir="ltr">{html.escape(x)}</span>' for x in chosen)
+
+    return f"""<div class="ov-layout">
+  <div class="ov-main">
+    <div class="ov-layer ov-views">
+      <div class="ov-layer-head"><span class="ov-tag">1. Views (UI / XAML)</span><span class="ov-sub" dir="ltr">AppShell &amp; ContentPages ({len(screens)})</span></div>
+      <div class="ov-pills">{pills(buckets["views"] or screens, "MainPage", "pill-views")}</div>
+    </div>
+    <div class="flow-band"><span class="flow-band-text" dir="ltr">Data Binding (x:DataType) &#8596; ICommand / CanExecute</span></div>
+    <div class="ov-layer ov-viewmodels">
+      <div class="ov-layer-head"><span class="ov-tag">2. ViewModels (Presentation Logic)</span><span class="ov-sub" dir="ltr">INotifyPropertyChanged &amp; State</span></div>
+      <div class="ov-pills">{pills(buckets["viewmodels"], "MainViewModel", "pill-vm")}</div>
+    </div>
+    <div class="flow-band"><span class="flow-band-text" dir="ltr">Constructor DI Injection &#8594; async / await</span></div>
+    <div class="ov-layer ov-services">
+      <div class="ov-layer-head"><span class="ov-tag">3. Services, Constants &amp; DI</span><span class="ov-sub" dir="ltr">Business Logic, APIs &amp; Persistence</span></div>
+      <div class="ov-pills">{pills(buckets["services"], "DataService", "pill-svc")}</div>
+    </div>
+    <div class="flow-band"><span class="flow-band-text" dir="ltr">ORM / SQLite / JSON DTO Mapping &#8594; Models</span></div>
+    <div class="ov-layer ov-models">
+      <div class="ov-layer-head"><span class="ov-tag">4. Models &amp; DTOs (Domain Data)</span><span class="ov-sub" dir="ltr">Entities &amp; Transfer Objects</span></div>
+      <div class="ov-pills">{pills(buckets["models"], "DomainModel", "pill-mod")}</div>
+    </div>
+  </div>
+  <aside class="ov-side">
+    <div class="ov-side-box ov-di">
+      <div class="ov-side-title" dir="ltr">DI Container</div>
+      <div class="ov-side-body" dir="ltr">MauiProgram.cs<br/>RegisterServices()<br/>RegisterViewModels()<br/>RegisterViews()</div>
+    </div>
+    <div class="ov-side-box ov-tests">
+      <div class="ov-side-title" dir="ltr">Unit Tests (xUnit v3)</div>
+      <div class="ov-side-body" dir="ltr">&lt;AppName&gt;.Tests<br/>ViewModels &amp; Services<br/>Offline Fakes (AAA)</div>
+    </div>
+  </aside>
+</div>"""
+
+
+def build_visual_flow_html(screens: list[str], edges: list[tuple[str, str, str]], classes: list[dict[str, object]]) -> str:
+    """Build a dedicated wide SVG tree Screen Flow diagram from AppShell to color-coded screen cards and ViewModels."""
+    vm_names = {str(c["name"]) for c in classes if classify_swimlane(c) == "viewmodels"}
+    display_screens = [s for s in screens if s != "AppShell"] or ["MainPage"]
+    display_screens = display_screens[:8]
+
+    card_w = 190
+    gap = 22
+    total_w = max(920, len(display_screens) * (card_w + gap) + 40)
+    svg_h = 220
+    root_x = total_w // 2
+    root_y = 44
+
+    palette = [
+        ("#eef2ff", "#4f46e5", "#312e81"),
+        ("#f5f3ff", "#7c3aed", "#4c1d95"),
+        ("#ecfeff", "#0891b2", "#164e63"),
+        ("#f0fdf4", "#16a34a", "#14532d"),
+        ("#fffbeb", "#d97706", "#78350f"),
+        ("#fdf2f8", "#db2777", "#831843"),
+    ]
+
+    svg_lines: list[str] = []
+    svg_nodes: list[str] = []
+    start_x = (total_w - (len(display_screens) * card_w + (len(display_screens) - 1) * gap)) // 2
+
+    for idx, scr in enumerate(display_screens):
+        cx = start_x + idx * (card_w + gap) + card_w // 2
+        card_x = start_x + idx * (card_w + gap)
+        bg, border, fg = palette[idx % len(palette)]
+        guess_vm = scr.replace("Page", "ViewModel") if scr.endswith("Page") else f"{scr}ViewModel"
+        vm_label = guess_vm if guess_vm in vm_names else ("(BindingContext)" if not vm_names else guess_vm)
+
+        svg_lines.append(
+            f'<path d="M {root_x} {root_y + 22} C {root_x} 95, {cx} 80, {cx} 118" '
+            f'fill="none" stroke="#64748b" stroke-width="2" marker-end="url(#arrowHead)" />'
         )
-    screen_badges = "".join(f'<span class="screen-chip">{html.escape(s)}</span>' for s in screens)
-    return (
-        f'<div class="diagram-visual" dir="ltr">'
-        f'<div class="chips-row"><strong>Screens ({len(screens)}):</strong> {screen_badges}</div>'
-        f'<div class="flow-grid">{"".join(edge_items)}</div>'
-        f"</div>"
+        svg_nodes.append(
+            f'<g>'
+            f'<rect x="{card_x}" y="122" width="{card_w}" height="78" rx="12" fill="{bg}" stroke="{border}" stroke-width="2"/>'
+            f'<text x="{cx}" y="152" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="14" font-weight="700" fill="{fg}">{html.escape(scr)}</text>'
+            f'<line x1="{card_x + 14}" y1="164" x2="{card_x + card_w - 14}" y2="164" stroke="{border}" stroke-opacity="0.35" stroke-width="1"/>'
+            f'<text x="{cx}" y="184" text-anchor="middle" font-family="Consolas, monospace" font-size="11.5" fill="#475569">{html.escape(vm_label)}</text>'
+            f'</g>'
+        )
+
+    nav_pills = []
+    for src, dst, label in edges[:8]:
+        nav_pills.append(
+            f'<span class="nav-pill" dir="ltr"><strong>{html.escape(src)}</strong> &#8594; <strong>{html.escape(dst)}</strong> <em>({html.escape(label)})</em></span>'
+        )
+    nav_row = f'<div class="nav-edges-row"><span class="nav-row-title">Navigation Routes:</span> {"".join(nav_pills)}</div>' if nav_pills else ""
+
+    svg = (
+        f'<svg viewBox="0 0 {total_w} {svg_h}" width="100%" style="max-width:1320px;display:block;margin:0 auto;" xmlns="http://www.w3.org/2000/svg">'
+        f'<defs><marker id="arrowHead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">'
+        f'<polygon points="0 0, 10 3.5, 0 7" fill="#64748b"/></marker></defs>'
+        f'{"".join(svg_lines)}'
+        f'<rect x="{root_x - 105}" y="{root_y - 22}" width="210" height="44" rx="12" fill="#0f172a"/>'
+        f'<text x="{root_x}" y="{root_y + 5}" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="15" font-weight="700" fill="#ffffff">AppShell (Shell Navigation)</text>'
+        f'{"".join(svg_nodes)}'
+        f'</svg>'
     )
+    return f'<div class="diagram-visual" dir="ltr">{svg}{nav_row}</div>'
 
 
 def build_visual_uml_html(classes: list[dict[str, object]]) -> str:
-    """Build a self-contained visual UML class diagram (boxes with attributes, methods, and relationships)."""
+    """Build a wide 4-Swimlane horizontal UML class diagram with flow bands and LTR-isolated legend."""
     if not classes:
         classes = [
             {
@@ -271,39 +376,85 @@ def build_visual_uml_html(classes: list[dict[str, object]]) -> str:
             },
         ]
 
-    cards = []
-    relations = []
+    lanes: dict[str, list[dict[str, object]]] = {"views": [], "viewmodels": [], "services": [], "models": []}
     for c in classes:
-        cname = html.escape(str(c["name"]))
-        layer = html.escape(str(c.get("layer", "Other")))
-        stereotype = "&lt;&lt;interface&gt;&gt; " if c.get("kind") == "interface" else ""
+        lanes[classify_swimlane(c)].append(c)
+
+    lane_specs = [
+        ("views", "Views (UI / XAML)", "lane-views", "Data Binding &amp; ICommand"),
+        ("viewmodels", "ViewModels (Presentation &amp; State)", "lane-vm", "DI Injection (Interfaces &amp; Services)"),
+        ("services", "Services, Constants &amp; DI", "lane-svc", "ORM / SQL / API Mapping"),
+        ("models", "Models &amp; DTOs (Domain Data)", "lane-mod", ""),
+    ]
+
+    def render_card(c: dict[str, object], lane_key: str) -> str:
+        cname = str(c["name"])
+        is_dto = lane_key == "models" and ("dto" in cname.lower() or "request" in cname.lower() or "response" in cname.lower())
+        card_cls = "uml-card card-dto" if is_dto else f"uml-card card-{lane_key}"
+        stereotype = "&lt;&lt;interface&gt;&gt; " if c.get("kind") == "interface" else ("&lt;&lt;DTO&gt;&gt; " if is_dto else "")
+        props_list = list(c.get("props", []))[:4]
+        methods_list = list(c.get("methods", []))[:4]
         props_html = "".join(
             f'<div class="uml-member">+ {html.escape(ptype)} <strong>{html.escape(pname)}</strong></div>'
-            for pname, ptype in c.get("props", [])
-        ) or '<div class="uml-empty">(no public properties)</div>'
+            for pname, ptype in props_list
+        )
         methods_html = "".join(
             f'<div class="uml-member">+ <strong>{html.escape(mname)}()</strong> : {html.escape(rtype)}</div>'
-            for mname, rtype in c.get("methods", [])
-        ) or '<div class="uml-empty">(no public methods)</div>'
-
-        cards.append(
-            f'<div class="uml-class-box">'
-            f'<div class="uml-header"><span class="uml-layer">{layer}</span><div class="uml-title">{stereotype}{cname}</div></div>'
-            f'<div class="uml-section">{props_html}</div>'
-            f'<div class="uml-section">{methods_html}</div>'
-            f"</div>"
+            for mname, rtype in methods_list
         )
-        for b in c.get("bases", []):
-            relations.append(f'<span class="rel-badge">{cname} &#9651;&#8212; inherits/implements <strong>{html.escape(str(b))}</strong></span>')
-        for d in c.get("deps", []):
-            relations.append(f'<span class="rel-badge">{cname} &#8230;&gt; injects (DI) <strong>{html.escape(str(d))}</strong></span>')
+        sections = ""
+        if props_html:
+            sections += f'<div class="uml-section">{props_html}</div>'
+        if methods_html:
+            sections += f'<div class="uml-section">{methods_html}</div>'
+        if not sections:
+            sections = '<div class="uml-section"><div class="uml-empty">(structural type)</div></div>'
+        return (
+            f'<div class="{card_cls}" dir="ltr">'
+            f'<div class="uml-header"><div class="uml-title">{stereotype}{html.escape(cname)}</div></div>'
+            f'{sections}'
+            f'</div>'
+        )
 
-    rel_block = f'<div class="uml-relations"><strong>Relationships &amp; DI Wiring:</strong> {"".join(relations)}</div>' if relations else ""
-    return f'<div class="diagram-visual" dir="ltr"><div class="uml-grid">{"".join(cards)}</div>{rel_block}</div>'
+    swimlane_blocks: list[str] = []
+    for lane_key, lane_title, lane_css, next_flow in lane_specs:
+        lane_items = lanes[lane_key]
+        if not lane_items:
+            continue
+        cards_html = "".join(render_card(c, lane_key) for c in lane_items[:6])
+        swimlane_blocks.append(
+            f'<div class="swimlane {lane_css}">'
+            f'<div class="swimlane-label" dir="ltr">{lane_title}</div>'
+            f'<div class="swimlane-cards">{cards_html}</div>'
+            f'</div>'
+        )
+        if next_flow:
+            swimlane_blocks.append(
+                f'<div class="flow-band"><span class="flow-band-text" dir="ltr">&#8595; {next_flow} &#8595;</span></div>'
+            )
+
+    # Remove trailing flow band if last non-empty lane was followed by one
+    if swimlane_blocks and 'class="flow-band"' in swimlane_blocks[-1]:
+        swimlane_blocks.pop()
+
+    legend = (
+        '<div class="uml-legend">'
+        '<span class="leg-item"><span class="leg-dot dot-views"></span>Views</span>'
+        '<span class="leg-item"><span class="leg-dot dot-vm"></span>ViewModels</span>'
+        '<span class="leg-item"><span class="leg-dot dot-svc"></span>Services / DI</span>'
+        '<span class="leg-item"><span class="leg-dot dot-mod"></span>Models</span>'
+        '<span class="leg-item"><span class="leg-dot dot-dto"></span>DTOs</span>'
+        '<span class="leg-sep">|</span>'
+        '<span class="leg-rel" dir="ltr">&#9472;&#9472;&#9655; Inheritance / Implements</span>'
+        '<span class="leg-rel" dir="ltr">&#9548;&#9548;&#9655; DI Dependency</span>'
+        '<span class="leg-rel" dir="ltr">1:N / M:N Associations</span>'
+        '</div>'
+    )
+    return f'<div class="diagram-visual" dir="ltr">{"".join(swimlane_blocks)}{legend}</div>'
 
 
 def capture_diagram_images(html_path: Path, images_dir: Path) -> list[Path]:
-    """Render Architecture-Preview.html to visual PNG files in Learning/Images/."""
+    """Render Architecture-Preview.html to clean visual PNG files in Learning/Images/ (zero raw Mermaid code)."""
     saved: list[Path] = []
     flow_png = images_dir / "Screen-Flow.png"
     uml_png = images_dir / "Architecture-UML.png"
@@ -315,23 +466,18 @@ def capture_diagram_images(html_path: Path, images_dir: Path) -> list[Path]:
 
             with sync_playwright() as pw:
                 browser = pw.chromium.launch(headless=True)
-                page = browser.new_page(viewport={"width": 1100, "height": 900}, device_scale_factor=2)
+                page = browser.new_page(viewport={"width": 1440, "height": 960}, device_scale_factor=2)
                 page.goto(html_path.resolve().as_uri(), wait_until="networkidle")
 
-                overview_loc = page.locator("[data-guide-overview]")
-                if overview_loc.count() == 1:
-                    overview_loc.screenshot(path=str(overview_png))
-                    saved.append(overview_png)
-
-                flow_loc = page.locator('[data-guide-block="screen-flow"]')
-                if flow_loc.count() == 1:
-                    flow_loc.screenshot(path=str(flow_png))
-                    saved.append(flow_png)
-
-                uml_loc = page.locator('[data-guide-block="uml-diagram"]')
-                if uml_loc.count() == 1:
-                    uml_loc.screenshot(path=str(uml_png))
-                    saved.append(uml_png)
+                for selector, out_path in (
+                    ('[data-guide-block="architecture-overview"]', overview_png),
+                    ('[data-guide-block="screen-flow"]', flow_png),
+                    ('[data-guide-block="uml-diagram"]', uml_png),
+                ):
+                    loc = page.locator(selector)
+                    if loc.count() == 1:
+                        loc.screenshot(path=str(out_path))
+                        saved.append(out_path)
 
                 browser.close()
                 if flow_png.is_file() and uml_png.is_file():
@@ -389,7 +535,8 @@ def main() -> int:
 
     uml_mmd = build_uml_mermaid(classes)
     flow_mmd = build_screen_flow_mermaid(screens, edges)
-    visual_flow = build_visual_flow_html(screens, edges)
+    visual_overview = build_visual_overview_html(classes, screens)
+    visual_flow = build_visual_flow_html(screens, edges, classes)
     visual_uml = build_visual_uml_html(classes)
 
     uml_path = diagrams_dir / "Architecture-UML.mmd"
@@ -406,43 +553,87 @@ def main() -> int:
   <meta charset="UTF-8">
   <title>תרשימי ארכיטקטורה — תיק פרויקט .NET MAUI</title>
   <style>
-    body {{ font-family: 'Segoe UI', Tahoma, sans-serif; background: #f8fafc; color: #0f172a; margin: 24px; }}
-    .card {{ background: white; border: 2px solid #cbd5e1; border-radius: 14px; padding: 22px; margin-bottom: 24px; box-shadow: 0 4px 10px rgba(15,23,42,0.05); }}
-    h1, h2 {{ color: #0369a1; margin-top: 0; }}
-    .diagram-visual {{ background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 18px; margin: 14px 0; }}
-    .chips-row {{ margin-bottom: 14px; font-size: 13px; color: #334155; }}
-    .screen-chip {{ display: inline-block; background: #e0f2fe; color: #0369a1; border: 1px solid #7dd3fc; border-radius: 999px; padding: 3px 12px; margin: 3px 4px; font-weight: 600; font-size: 12px; }}
-    .flow-grid {{ display: flex; flex-direction: column; gap: 10px; }}
-    .flow-edge {{ display: flex; align-items: center; gap: 12px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 10px; padding: 10px 14px; }}
-    .flow-node {{ background: #0284c7; color: white; font-weight: 700; padding: 6px 14px; border-radius: 8px; font-size: 13px; }}
-    .flow-target {{ background: #0f172a; }}
-    .flow-arrow {{ display: flex; flex-direction: column; align-items: center; color: #475569; font-weight: 600; font-size: 12px; min-width: 110px; }}
-    .flow-label {{ background: #fef3c7; color: #92400e; border: 1px solid #fde68a; border-radius: 6px; padding: 1px 8px; font-size: 11px; margin-bottom: 2px; }}
-    .uml-grid {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }}
-    .uml-class-box {{ border: 2px solid #0284c7; border-radius: 10px; background: #ffffff; overflow: hidden; }}
-    .uml-header {{ background: #e0f2fe; padding: 8px 12px; border-bottom: 2px solid #0284c7; }}
-    .uml-layer {{ font-size: 10px; text-transform: uppercase; font-weight: 700; color: #0369a1; background: #bae6fd; padding: 1px 6px; border-radius: 4px; }}
-    .uml-title {{ font-size: 14px; font-weight: 800; color: #0c4a6e; margin-top: 4px; }}
-    .uml-section {{ padding: 8px 12px; border-bottom: 1px solid #e2e8f0; font-family: Consolas, monospace; font-size: 11.5px; color: #1e293b; }}
+    * {{ box-sizing: border-box; }}
+    body {{ font-family: 'Segoe UI', Tahoma, sans-serif; background: #f8fafc; color: #0f172a; margin: 20px; }}
+    .card {{ width: 1360px; max-width: 100%; background: #ffffff; border: 2px solid #cbd5e1; border-radius: 14px; padding: 20px 24px; margin: 0 auto 24px auto; box-shadow: 0 4px 10px rgba(15,23,42,0.05); }}
+    h2 {{ color: #0c4a6e; margin: 0 0 14px 0; font-size: 19px; }}
+    .diagram-visual {{ background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px; }}
+    /* Overview 4-layer + Side column */
+    .ov-layout {{ display: grid; grid-template-columns: 1fr 240px; gap: 16px; align-items: stretch; }}
+    .ov-main {{ display: flex; flex-direction: column; gap: 8px; }}
+    .ov-layer {{ border-radius: 10px; padding: 12px 14px; border: 2px solid; }}
+    .ov-views {{ background: #eef2ff; border-color: #6366f1; }}
+    .ov-viewmodels {{ background: #f5f3ff; border-color: #8b5cf6; }}
+    .ov-services {{ background: #f0fdfa; border-color: #14b8a6; }}
+    .ov-models {{ background: #eff6ff; border-color: #3b82f6; }}
+    .ov-layer-head {{ display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }}
+    .ov-tag {{ font-weight: 800; font-size: 13.5px; color: #0f172a; }}
+    .ov-sub {{ font-size: 11.5px; color: #475569; font-family: Consolas, monospace; direction: ltr; unicode-bidi: isolate; }}
+    .ov-pills {{ display: flex; flex-wrap: wrap; gap: 6px; }}
+    .ov-pill {{ font-family: Consolas, monospace; font-size: 11.5px; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: #ffffff; border: 1px solid #cbd5e1; color: #1e293b; direction: ltr; unicode-bidi: isolate; }}
+    .ov-side {{ display: flex; flex-direction: column; gap: 12px; }}
+    .ov-side-box {{ flex: 1; border-radius: 10px; padding: 14px; border: 2px dashed; display: flex; flex-direction: column; justify-content: center; }}
+    .ov-di {{ background: #f8fafc; border-color: #475569; }}
+    .ov-tests {{ background: #fefce8; border-color: #ca8a04; }}
+    .ov-side-title {{ font-weight: 800; font-size: 13.5px; color: #0f172a; margin-bottom: 6px; direction: ltr; unicode-bidi: isolate; }}
+    .ov-side-body {{ font-family: Consolas, monospace; font-size: 11.5px; color: #334155; line-height: 1.55; direction: ltr; unicode-bidi: isolate; }}
+    /* Flow bands */
+    .flow-band {{ text-align: center; padding: 3px 8px; }}
+    .flow-band-text {{ display: inline-block; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 999px; padding: 2px 12px; font-size: 11.5px; font-weight: 700; color: #334155; direction: ltr; unicode-bidi: isolate; }}
+    /* Screen flow routes row */
+    .nav-edges-row {{ margin-top: 12px; padding-top: 10px; border-top: 1px dashed #cbd5e1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }}
+    .nav-row-title {{ font-weight: 700; font-size: 12px; color: #334155; }}
+    .nav-pill {{ background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; padding: 3px 9px; font-size: 11.5px; color: #1e293b; direction: ltr; unicode-bidi: isolate; }}
+    /* 4 Horizontal UML Swimlanes */
+    .swimlane {{ border-radius: 10px; padding: 10px 12px; border: 2px solid; margin-bottom: 4px; }}
+    .lane-views {{ background: #eef2ff; border-color: #6366f1; }}
+    .lane-vm {{ background: #f5f3ff; border-color: #8b5cf6; }}
+    .lane-svc {{ background: #f0fdfa; border-color: #14b8a6; }}
+    .lane-mod {{ background: #eff6ff; border-color: #3b82f6; }}
+    .swimlane-label {{ font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.4px; color: #1e293b; margin-bottom: 8px; direction: ltr; unicode-bidi: isolate; }}
+    .swimlane-cards {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }}
+    .uml-card {{ background: #ffffff; border: 2px solid #94a3b8; border-radius: 8px; overflow: hidden; }}
+    .card-views {{ border-color: #4f46e5; }}
+    .card-views .uml-header {{ background: #e0e7ff; color: #312e81; }}
+    .card-viewmodels {{ border-color: #7c3aed; }}
+    .card-viewmodels .uml-header {{ background: #ede9fe; color: #4c1d95; }}
+    .card-services {{ border-color: #0d9488; }}
+    .card-services .uml-header {{ background: #ccfbf1; color: #134e4a; }}
+    .card-models {{ border-color: #2563eb; }}
+    .card-models .uml-header {{ background: #dbeafe; color: #1e3a8a; }}
+    .card-dto {{ border-color: #d97706; }}
+    .card-dto .uml-header {{ background: #fef3c7; color: #78350f; }}
+    .uml-header {{ padding: 6px 10px; border-bottom: 1px solid rgba(15,23,42,0.12); }}
+    .uml-title {{ font-size: 12.5px; font-weight: 800; font-family: Consolas, monospace; }}
+    .uml-section {{ padding: 6px 10px; border-bottom: 1px solid #e2e8f0; font-family: Consolas, monospace; font-size: 11px; color: #1e293b; }}
     .uml-section:last-child {{ border-bottom: none; }}
-    .uml-member {{ margin: 3px 0; }}
-    .uml-empty {{ color: #94a3b8; font-style: italic; font-size: 11px; }}
-    .uml-relations {{ margin-top: 14px; padding-top: 10px; border-top: 1px dashed #cbd5e1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 12px; }}
-    .rel-badge {{ background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 6px; padding: 4px 10px; color: #334155; }}
-    pre {{ direction: ltr; text-align: left; background: #f1f5f9; padding: 12px; border-radius: 8px; overflow-x: auto; font-size: 12px; color: #334155; }}
+    .uml-member {{ margin: 2px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
+    .uml-empty {{ color: #94a3b8; font-style: italic; font-size: 10.5px; }}
+    .uml-legend {{ margin-top: 12px; padding-top: 10px; border-top: 1px dashed #cbd5e1; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; font-size: 11.5px; color: #334155; }}
+    .leg-item {{ display: inline-flex; align-items: center; gap: 5px; font-weight: 600; }}
+    .leg-dot {{ width: 10px; height: 10px; border-radius: 3px; display: inline-block; }}
+    .dot-views {{ background: #4f46e5; }}
+    .dot-vm {{ background: #7c3aed; }}
+    .dot-svc {{ background: #0d9488; }}
+    .dot-mod {{ background: #2563eb; }}
+    .dot-dto {{ background: #d97706; }}
+    .leg-sep {{ color: #cbd5e1; }}
+    .leg-rel {{ font-family: Consolas, monospace; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 5px; padding: 2px 7px; direction: ltr; unicode-bidi: isolate; }}
   </style>
 </head>
 <body>
   <main data-guide-overview>
+    <section class="card" data-guide-block="architecture-overview">
+      <h2>1. מבט-על על הארכיטקטורה (Architecture Overview)</h2>
+      {visual_overview}
+    </section>
     <section class="card" data-guide-block="screen-flow">
-      <h2>1. תרשים זרימת מסכים (Screen Flow Diagram)</h2>
+      <h2>2. תרשים זרימת מסכים (Screen Flow Diagram)</h2>
       {visual_flow}
-      <pre>{html.escape(flow_mmd)}</pre>
     </section>
     <section class="card" data-guide-block="uml-diagram">
-      <h2>2. תרשים מחלקות (UML Class Diagram)</h2>
+      <h2>3. תרשים מחלקות לפי שכבות (UML Swimlanes)</h2>
       {visual_uml}
-      <pre>{html.escape(uml_mmd)}</pre>
     </section>
   </main>
 </body>

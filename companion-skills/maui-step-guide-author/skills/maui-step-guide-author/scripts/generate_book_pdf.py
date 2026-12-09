@@ -515,6 +515,8 @@ def generate_html_document(combined_md: str, project_info: dict, learning_dir: P
     architecture = html.escape(str(project_info.get("architecture", ".NET MAUI")))
     technologies = html.escape(str(project_info.get("technologies", "C#, .NET MAUI")))
     school_year = html.escape(str(project_info.get("school_year", datetime.datetime.now().year)))
+    raw_footer = str(project_info.get("footer_text") or "ספר למידה והנדסה — .NET MAUI K-12")
+    footer_css_text = raw_footer.replace("\\", "\\\\").replace('"', '\\"').replace("\n", " ").strip()
 
     return f"""<!DOCTYPE html>
 <html lang="he" dir="rtl">
@@ -542,7 +544,7 @@ def generate_html_document(combined_md: str, project_info: dict, learning_dir: P
       size: A4;
       margin: 16mm 14mm 18mm 14mm;
       @bottom-left {{
-        content: "ספר למידה והנדסה — .NET MAUI K-12";
+        content: "{footer_css_text}";
         font-family: 'Assistant', sans-serif;
         font-size: 8.5pt;
         color: #64748b;
@@ -862,7 +864,14 @@ def generate_html_document(combined_md: str, project_info: dict, learning_dir: P
       background: #f8fafc;
     }}
 
-    table code,
+    table code {{
+      font-size: 7.5pt;
+      padding: 1px 4px;
+      direction: ltr;
+      unicode-bidi: isolate;
+    }}
+
+    table code.code-nowrap,
     th.identifier-cell,
     td.identifier-cell {{
       font-size: 7.5pt;
@@ -872,6 +881,12 @@ def generate_html_document(combined_md: str, project_info: dict, learning_dir: P
       overflow-wrap: normal;
       direction: ltr;
       unicode-bidi: isolate;
+    }}
+
+    table code.code-wrap {{
+      white-space: normal;
+      word-break: normal;
+      overflow-wrap: break-word;
     }}
 
     /* Callouts / Alerts */
@@ -1019,6 +1034,14 @@ def generate_html_document(combined_md: str, project_info: dict, learning_dir: P
           for (const codeEl of table.querySelectorAll('code')) {{
             codeEl.style.fontSize = '';
             codeEl.style.padding = '';
+            const ctxt = (codeEl.textContent || '').trim();
+            if (ctxt && !/\\s/.test(ctxt) && ctxt.length <= 32) {{
+              codeEl.classList.add('code-nowrap');
+              codeEl.classList.remove('code-wrap');
+            }} else {{
+              codeEl.classList.add('code-wrap');
+              codeEl.classList.remove('code-nowrap');
+            }}
           }}
 
           const parentWidth = table.parentElement ? table.parentElement.clientWidth : A4_PRINT_WIDTH;
@@ -1156,6 +1179,7 @@ def main():
     parser.add_argument("--architecture", help="Optional cover architecture override", default=None)
     parser.add_argument("--technologies", help="Optional cover technologies override", default=None)
     parser.add_argument("--school-year", help="Optional cover school year override", default=None)
+    parser.add_argument("--footer-text", help="Optional custom @page footer text (replaces default footer without overlap)", default=None)
     parser.add_argument("--output-pdf", help="Destination PDF path", default=None)
     parser.add_argument("--skip-validation", action="store_true", help="Generate artifacts without running the HTML/PDF quality gate.")
     parser.add_argument("--validation-report", help="JSON validation report destination", default=None)
@@ -1186,6 +1210,8 @@ def main():
         project_info["technologies"] = args.technologies
     if args.school_year:
         project_info["school_year"] = args.school_year
+    if args.footer_text:
+        project_info["footer_text"] = args.footer_text
 
     book_md = learning_dir / "MAUI-Learning-Book.md"
     guides_dir = learning_dir / "Guides"

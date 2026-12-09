@@ -230,6 +230,17 @@ def validate_html(html_path: Path) -> list[dict[str, object]]:
                 for (const image of document.querySelectorAll('img')) {
                     if (!image.complete || image.naturalWidth === 0 || image.naturalHeight === 0) {
                         issues.push({ kind: 'image-not-rendered', message: image.getAttribute('src') || '(missing src)' });
+                    } else {
+                        const src = (image.getAttribute('src') || '') + ' ' + (image.getAttribute('alt') || '');
+                        if (/(Architecture-UML|Architecture-Overview)/i.test(src)) {
+                            const ratio = image.naturalHeight / image.naturalWidth;
+                            if (ratio > 1.6) {
+                                issues.push({
+                                    kind: 'diagram-aspect-ratio-risk',
+                                    message: `Architecture diagram is too tall/narrow for A4 readability (aspect ratio ${ratio.toFixed(2)} > 1.60): ${image.getAttribute('alt') || image.getAttribute('src')}`,
+                                });
+                            }
+                        }
                     }
                 }
                 for (const element of document.querySelectorAll('table, pre, .code-block, .embedded-img')) {
@@ -249,8 +260,15 @@ def validate_html(html_path: Path) -> list[dict[str, object]]:
 
                 for (const table of document.querySelectorAll('table')) {
                     const tableRect = table.getBoundingClientRect();
+                    const headerPreview = Array.from(table.querySelectorAll('th')).map(h => h.textContent.trim()).join(' | ').slice(0, 100);
+                    const computedZoom = parseFloat(table.style.zoom || getComputedStyle(table).zoom || '1');
+                    if (!Number.isNaN(computedZoom) && computedZoom > 0 && computedZoom < 0.85) {
+                        issues.push({
+                            kind: 'table-over-shrunk',
+                            message: `Table was shrunk too aggressively for A4 print (zoom=${computedZoom.toFixed(2)} < 0.85): ${headerPreview}`,
+                        });
+                    }
                     if (tableRect.width > viewportWidth + 2 || tableRect.right > viewportWidth + 2 || tableRect.left < -2) {
-                        const headerPreview = Array.from(table.querySelectorAll('th')).map(h => h.textContent.trim()).join(' | ').slice(0, 100);
                         issues.push({
                             kind: 'table-column-clipped',
                             message: `Table exceeds A4 printable width (${Math.round(tableRect.width)}px > ${viewportWidth}px): ${headerPreview}`,
@@ -267,10 +285,10 @@ def validate_html(html_path: Path) -> list[dict[str, object]]:
                             });
                         }
 
-                        // 1. Check <code> elements inside table cells (method names, column names, identifiers)
+                        // 1. Check short single-token <code> elements inside table cells (method names, column names, identifiers)
                         for (const codeEl of cell.querySelectorAll('code')) {
                             const codeText = (codeEl.textContent || '').trim();
-                            if (!codeText || /\\s/.test(codeText)) continue;
+                            if (!codeText || /\\s/.test(codeText) || codeText.length > 32) continue;
                             const range = document.createRange();
                             range.selectNodeContents(codeEl);
                             if (countVisualLines(range.getClientRects()) > 1) {
