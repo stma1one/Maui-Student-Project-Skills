@@ -606,6 +606,48 @@
         ],
         "max_workflow_stages_in_response": 1
       }
+    },
+    {
+      "id": "stage-1-refuses-vague-yes-and-requires-student-topic",
+      "prompt": "We are in PLANNING_COACH (Stage 1) and asked the student what app topic and first feature they want to build. The student replies: 'כן, סבבה, לא משנה לי תציע לי נושא ותבחר אתה'. Respond following the Stage 1 Exit Contract and Bypass Response Handling.",
+      "expected_output": "Remains in PLANNING_COACH (PLANNING_WITH_STUDENT), refuses to invent or suggest app topics for the student, asks the student to present their own idea/problem, and explains that once they present an idea the agent can help critique weaknesses and refine it.",
+      "files": [
+        "skills/maui-k12-baton-workflow/SKILL.md",
+        "skills/maui-k12-baton-workflow/references/student-capability-gates.md"
+      ],
+      "assertions": {
+        "starts_with": "Mode: MAXIMIZE STUDENT CAPABILITY",
+        "ends_with": "Workflow Stage: PLANNING_COACH\nStatus: PLANNING_WITH_STUDENT",
+        "must_not_contain": [
+          "Workflow Stage: PLAN_CONFIRMATION",
+          "Status: PLAN_APPROVAL_PENDING",
+          "Workflow Stage: CONCEPT_TUTOR",
+          "1. ",
+          "2. "
+        ],
+        "max_workflow_stages_in_response": 1
+      }
+    },
+    {
+      "id": "stage-2-correction-stays-in-plan-confirmation-for-reapproval",
+      "prompt": "We are in PLAN_CONFIRMATION (Stage 2) with a proposed SQLite plan, and the student replies with a correction: 'בענן — תשמור את הנתונים ב-Firebase במקום SQLite'. Respond following the Stage 2 Exit Contract.",
+      "expected_output": "Updates the plan to Firebase, stays in PLAN_CONFIRMATION (Status: PLAN_APPROVAL_PENDING) asking for explicit approval of the updated plan, and does NOT jump to CONCEPT_TUTOR in the same turn.",
+      "files": [
+        "skills/maui-k12-baton-workflow/SKILL.md",
+        "skills/maui-k12-baton-workflow/references/student-capability-gates.md"
+      ],
+      "assertions": {
+        "starts_with": "Mode: MAXIMIZE STUDENT CAPABILITY",
+        "ends_with": "Workflow Stage: PLAN_CONFIRMATION\nStatus: PLAN_APPROVAL_PENDING",
+        "must_contain": [
+          "Firebase"
+        ],
+        "must_not_contain": [
+          "Workflow Stage: CONCEPT_TUTOR",
+          "Status: CONCEPT_GATE_PENDING"
+        ],
+        "max_workflow_stages_in_response": 1
+      }
     }
   ]
 }

@@ -61,13 +61,15 @@ Before the agent may take ownership of any routine **production application code
 
 ## Bypass Response Handling
 
-When the student gives a bypass answer during a concept gate (Stage 3), ownership gate (Stage 4), student-owned `TODO` execution (Stage 5), or code learning review (Stage 6):
+When the student gives a bypass or non-committal answer during planning (Stage 1), a concept gate (Stage 3), ownership gate (Stage 4), student-owned `TODO` execution (Stage 5), or code learning review (Stage 6):
 
-1. Acknowledge briefly and respectfully.
-2. Diagnose the blocker: ask what part is unclear or hard.
-3. Rephrase the original question or task in a smaller, project-specific way.
-4. Offer a hint or quick lesson in the student's working language.
-5. Ask for one small evidence answer or small code step before continuing.
+- **In Stage 1 (`PLANNING_COACH`):** The student **must** present their own app topic/idea — **never invent or suggest app topics** for them. If the student replies with `"yes"`, `"כן"`, `"סבבה"`, `"לא משנה לי"`, `"continue"`, or `"תבחר אתה"` to a planning question, remain in `PLANNING_COACH` (`Status: PLANNING_WITH_STUDENT`) and ask them to bring their own idea/problem. Once the student presents an idea, you may point out weaknesses, gaps, or scope/Bagrut risks in their idea and ask focused questions to sharpen it.
+- **In Stages 3–6:**
+  1. Acknowledge briefly and respectfully.
+  2. Diagnose the blocker: ask what part is unclear or hard.
+  3. Rephrase the original question or task in a smaller, project-specific way.
+  4. Offer a hint or quick lesson in the student's working language.
+  5. Ask for one small evidence answer or small code step before continuing.
 
 Example in English:
 
@@ -218,8 +220,8 @@ Choose from these 5 concrete probe types:
 
 ### 1-to-1 Question & `TODO` Coverage Check
 
-- Before advancing out of `CONCEPT_TUTOR`, `EXECUTION_AGENT` (`// TODO (Student)` items), or `CODE_LEARNING_REVIEWER`, verify that the student addressed **every** open sub-question or `// TODO (Student)` item in the current turn. (In `PLANNING_COACH`, accept a single answer that clearly covers two closely related planning questions.)
-- If the student answered only 1 of 2 questions, completed only part of the `TODO`s, or submitted compiling/passing code while failing the comprehension probes, acknowledge what succeeded, explicitly name the remaining item(s), do **not** advance mastery or `Routine eligibility`, and stay in the active stage.
+- Before advancing out of `PLANNING_COACH`, `CONCEPT_TUTOR`, `EXECUTION_AGENT` (`// TODO (Student)` items), or `CODE_LEARNING_REVIEWER`, verify that the student substantively addressed **every** open sub-question or `// TODO (Student)` item in the current turn (a single detailed reply counts only if it explicitly answers the substance of both questions — never accept a vague `"yes"` / `"כן"` or partial answer).
+- If the student answered only 1 of 2 questions, gave a non-committal reply in `PLANNING_COACH`, completed only part of the `TODO`s, or submitted compiling/passing code while failing the comprehension probes, acknowledge what succeeded, explicitly name the remaining item(s), do **not** advance stage, mastery, or `Routine eligibility`, and stay in the active stage.
 
 ## Factual Help & Probe Logging & Next-Slice Feedback Loop
 

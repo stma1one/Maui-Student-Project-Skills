@@ -6,6 +6,30 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [1.9.3] - 2026-12-12
+
+### Fixed
+- **Stage 1 (`PLANNING_COACH`) Exit Contract & Bypass Handling (`SKILL.md`, `references/student-capability-gates.md`, `project-template/AGENTS.md`, `CLAUDE.md`):** Added an explicit `Stage 1 Exit Contract` prohibiting advancing out of `PLANNING_COACH` on vague/non-committal replies (`"yes"`, `"כן"`, `"סבבה"`, `"לא משנה לי"`, `"תבחר אתה"`) and forbidding the agent from inventing or suggesting app topics for the student (the student must present their own topic; the agent may then point out weaknesses, gaps, or scope/Bagrut risks in their idea). Added Stage 1 to `Bypass Response Handling` and brought `PLANNING_COACH` into the strict `1-to-1 Question Coverage Check`.
+- **Stage 2 (`PLAN_CONFIRMATION`) Re-Approval Exit Contract (`SKILL.md`, `project-template/AGENTS.md`, `CLAUDE.md`):** Tightened Stage 2 so that when a student corrects the proposed plan (e.g., switching to cloud storage), the agent updates the plan, **remains in `PLAN_CONFIRMATION` (`Status: PLAN_APPROVAL_PENDING`)**, and waits for explicit approval of the updated plan instead of jumping to `CONCEPT_TUTOR` in the same turn.
+- **2 New Deterministic Evals (`40/40` Total):** Added `stage-1-refuses-vague-yes-and-requires-student-topic` and `stage-2-correction-stays-in-plan-confirmation-for-reapproval` to `evals.json` and `scripts/golden-eval-responses.json`.
+
+### Teacher Upgrade Action
+- Run `Install-Skill.ps1 -Target Project -ProjectPath <path> -Upgrade` (or `Install-Skill.sh Project <path> --upgrade`) on student projects and merge `AGENTS.md.new` if desired.
+
+---
+
+## [1.9.3] - 2026-12-12
+
+### Fixed
+- **Stage 1 (`PLANNING_COACH`) Exit Contract & Bypass Handling (`SKILL.md`, `references/student-capability-gates.md`, `project-template/AGENTS.md`, `CLAUDE.md`):** Added an explicit `Stage 1 Exit Contract` prohibiting advancing out of `PLANNING_COACH` on vague/non-committal replies (`"yes"`, `"כן"`, `"סבבה"`, `"לא משנה לי"`, `"תבחר אתה"`) and forbidding the agent from inventing or suggesting app topics for the student (the student must present their own topic; the agent may then point out weaknesses, gaps, or scope/Bagrut risks in their idea). Added Stage 1 to `Bypass Response Handling` and brought `PLANNING_COACH` into the strict `1-to-1 Question Coverage Check`.
+- **Stage 2 (`PLAN_CONFIRMATION`) Re-Approval Exit Contract (`SKILL.md`, `project-template/AGENTS.md`, `CLAUDE.md`):** Tightened Stage 2 so that when a student corrects the proposed plan (e.g., switching to cloud storage), the agent updates the plan, **remains in `PLAN_CONFIRMATION` (`Status: PLAN_APPROVAL_PENDING`)**, and waits for explicit approval of the updated plan instead of jumping to `CONCEPT_TUTOR` in the same turn.
+- **2 New Deterministic Evals (`40/40` Total):** Added `stage-1-refuses-vague-yes-and-requires-student-topic` and `stage-2-correction-stays-in-plan-confirmation-for-reapproval` to `evals.json` and `scripts/golden-eval-responses.json`.
+
+### Teacher Upgrade Action
+- Run `Install-Skill.ps1 -Target Project -ProjectPath <path> -Upgrade` (or `Install-Skill.sh Project <path> --upgrade`) on student projects and merge `AGENTS.md.new` if desired.
+
+---
+
 ## [1.9.2] - 2026-12-09
 
 ### Fixed
