@@ -6,15 +6,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
-## [1.9.3] - 2026-12-12
+## [1.10.0] - 2026-12-14
+
+### Added
+- **Automatic Visual ERD Generator (`Generate-Architecture-Diagrams.py`, `Generate-Learning-Book-Pdf.py`, `Validate-Learning-Book.py`):** Scans SQLite / `SQLiteNetExtensions` model attributes (`[Table]`, `[PrimaryKey]`, `[AutoIncrement]`, `[NotNull]`, `[Unique]`, `[ForeignKey]`, `[OneToMany]`, `[ManyToOne]`, `[ManyToMany]`, `[OneToOne]`) to generate both `Learning/Diagrams/Architecture-ERD.mmd` and a publication-ready visual **`Learning/Images/Architecture-ERD.png`** (color-coded entity cards, `PK`/`FK`/`NN`/`UQ`/`COL` badges, `Navigation` section, `Junction` table detection, relationship strip, and 3 explanatory cards) and auto-embeds it into `Docs/MAUI-Learning-Book.pdf` with `diagram-aspect-ratio-risk` validation.
+- **3-Lane Color-Coded Data Flow & Cross-Cutting Overview Templates (`html-mockup-guide.md` & `maui-step-guide-author/SKILL.md`):** Added ready-to-use HTML/CSS templates for 3-lane Data Flow sequence diagrams (`UI & Data` purple right, `Service / C#` indigo middle with yellow local execution, `External AI / DB / API` green left, 2-color split bridges with LTR-isolated arrows, numbered steps, and separation takeaway) and Cross-Cutting Architecture Overview diagrams (`--viewport-width 1120`).
+- **Enriched `Screen-Flow.png` (`Generate-Architecture-Diagrams.py`):** Upgraded screen cards with color-coded headers, ViewModel pills, scanned ViewModel commands/properties, and a bottom shared DI services strip.
 
 ### Fixed
-- **Stage 1 (`PLANNING_COACH`) Exit Contract & Bypass Handling (`SKILL.md`, `references/student-capability-gates.md`, `project-template/AGENTS.md`, `CLAUDE.md`):** Added an explicit `Stage 1 Exit Contract` prohibiting advancing out of `PLANNING_COACH` on vague/non-committal replies (`"yes"`, `"כן"`, `"סבבה"`, `"לא משנה לי"`, `"תבחר אתה"`) and forbidding the agent from inventing or suggesting app topics for the student (the student must present their own topic; the agent may then point out weaknesses, gaps, or scope/Bagrut risks in their idea). Added Stage 1 to `Bypass Response Handling` and brought `PLANNING_COACH` into the strict `1-to-1 Question Coverage Check`.
-- **Stage 2 (`PLAN_CONFIRMATION`) Re-Approval Exit Contract (`SKILL.md`, `project-template/AGENTS.md`, `CLAUDE.md`):** Tightened Stage 2 so that when a student corrects the proposed plan (e.g., switching to cloud storage), the agent updates the plan, **remains in `PLAN_CONFIRMATION` (`Status: PLAN_APPROVAL_PENDING`)**, and waits for explicit approval of the updated plan instead of jumping to `CONCEPT_TUTOR` in the same turn.
-- **2 New Deterministic Evals (`40/40` Total):** Added `stage-1-refuses-vague-yes-and-requires-student-topic` and `stage-2-correction-stays-in-plan-confirmation-for-reapproval` to `evals.json` and `scripts/golden-eval-responses.json`.
+- **Clean Generics & Interface/Protected Member Scanning in `UML Swimlanes` (`Generate-Architecture-Diagrams.py`):** Fixed Mermaid tilde (`Task~string?~`) leakage into HTML UML cards (now renders clean `Task<string?>` in HTML while keeping `~` only in `.mmd`), and expanded class scanning to capture `interface` methods/properties, `protected` methods (such as `OnPropertyChanged`), and private DI fields with clear role badges (`View`, `VM`, `Base`, `<<Interface>>`, `DTO`).
 
 ### Teacher Upgrade Action
-- Run `Install-Skill.ps1 -Target Project -ProjectPath <path> -Upgrade` (or `Install-Skill.sh Project <path> --upgrade`) on student projects and merge `AGENTS.md.new` if desired.
+- Run `Install-Skill.ps1 -Target Project -ProjectPath <path> -Upgrade` (or `Install-Skill.sh Project <path> --upgrade`) and re-run `Generate-Architecture-Diagrams.py` + `Generate-Learning-Book-Pdf.py` to generate the upgraded UML, Screen Flow, and ERD diagrams.
 
 ---
 

@@ -1232,6 +1232,7 @@ def main():
         diagram_candidates: list[tuple[str, str]] = [
             ("Architecture-Overview.png", "מבט-על על הארכיטקטורה"),
             ("Screen-Flow.png", "תרשים זרימת מסכים (Screen Flow)"),
+            ("Architecture-ERD.png", "תרשים קשרי ישויות (ERD)"),
         ]
         for uml_png in sorted(images_dir.glob("Architecture-UML*.png")):
             diagram_candidates.append((uml_png.name, f"תרשים מחלקות ({uml_png.stem})"))

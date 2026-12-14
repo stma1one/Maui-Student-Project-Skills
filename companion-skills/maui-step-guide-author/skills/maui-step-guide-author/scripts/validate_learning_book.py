@@ -190,6 +190,13 @@ def validate_screens_and_pdf_freshness(project_root: Path, pdf_path: Path) -> li
                     "message": "Learning/Diagrams/Architecture-UML.mmd exists, but visual PNG 'Learning/Images/Architecture-UML.png' is missing. Run python Scripts/Generate-Architecture-Diagrams.py.",
                 }
             )
+        if (diagrams_dir / "Architecture-ERD.mmd").is_file() and not (images_dir / "Architecture-ERD.png").is_file():
+            issues.append(
+                {
+                    "kind": "missing-diagram-image",
+                    "message": "Learning/Diagrams/Architecture-ERD.mmd exists, but visual PNG 'Learning/Images/Architecture-ERD.png' is missing. Run python Scripts/Generate-Architecture-Diagrams.py.",
+                }
+            )
 
     return issues
 
@@ -232,7 +239,7 @@ def validate_html(html_path: Path) -> list[dict[str, object]]:
                         issues.push({ kind: 'image-not-rendered', message: image.getAttribute('src') || '(missing src)' });
                     } else {
                         const src = (image.getAttribute('src') || '') + ' ' + (image.getAttribute('alt') || '');
-                        if (/(Architecture-UML|Architecture-Overview)/i.test(src)) {
+                        if (/(Architecture-UML|Architecture-Overview|Architecture-ERD)/i.test(src)) {
                             const ratio = image.naturalHeight / image.naturalWidth;
                             if (ratio > 1.6) {
                                 issues.push({

@@ -81,7 +81,8 @@ Read the relevant bundled scripts only when generating artifacts:
 
 - `scripts/generate_book_pdf.py` compiles the Markdown book and guides.
 - `scripts/validate_learning_book.py` validates the generated HTML and PDF.
-- `scripts/generate_architecture_diagrams.py` scans the project's C#/XAML files to generate `Learning/Diagrams/Screen-Flow.mmd`, `Learning/Diagrams/Architecture-UML.mmd`, `Learning/Diagrams/Architecture-Diagram-Prompts.md`, and `Learning/Diagrams/Architecture-Preview.html`.
+- `scripts/generate_architecture_diagrams.py` scans the project's C#/XAML files to generate `Learning/Diagrams/Screen-Flow.mmd`, `Learning/Diagrams/Architecture-UML.mmd`, `Learning/Diagrams/Architecture-ERD.mmd` (when SQLite/entity models exist), `Learning/Diagrams/Architecture-Diagram-Prompts.md`, `Learning/Diagrams/Architecture-Preview.html`, and publication-ready visual PNGs (`Learning/Images/Architecture-Overview.png`, `Screen-Flow.png`, `Architecture-UML.png`, and `Architecture-ERD.png`).
+- For core features requiring a step-by-step **Data Flow / Sequence Diagram** (`UI & Data` -> `Service / C#` -> `DB / External API`), use the 3-Lane Color-Coded Data Flow HTML template in `references/html-mockup-guide.md` (`Learning/Mockups/<Feature>-DataFlow.html` + `Capture-Mockup-Blocks.py --viewport-width 1120`).
 - `scripts/validate_bagrut_compliance.py` validates `Learning/Bagrut-Compliance.md` and `Learning/AI-And-External-Code-Attribution.md`.
 - `scripts/requirements-learning-book.txt` lists Python dependencies.
 
@@ -108,7 +109,12 @@ Learning/Bagrut-Compliance.md                  5-unit rubric contents & status t
 Learning/AI-And-External-Code-Attribution.md   separate AI/external code log & APA bibliography
 Learning/Diagrams/Screen-Flow.mmd              generated Mermaid screen flow diagram
 Learning/Diagrams/Architecture-UML.mmd         generated Mermaid UML class diagram
+Learning/Diagrams/Architecture-ERD.mmd         generated Mermaid ERD (when DB/SQLite models exist)
 Learning/Diagrams/Architecture-Diagram-Prompts.md saved diagram prompts & Mermaid sources
+Learning/Images/Architecture-Overview.png      generated 4-layer architecture overview + DI/Tests sidebar
+Learning/Images/Screen-Flow.png                generated SVG screen flow tree diagram
+Learning/Images/Architecture-UML.png           generated 4-swimlane UML class diagram
+Learning/Images/Architecture-ERD.png           generated visual ERD (when DB/SQLite models exist)
 Learning/Guides/<ScreenName>-Guide.md          screen or feature chapter
 Learning/Mockups/<ScreenName>.html             optional visual teaching model
 Learning/Images/<ScreenName>-overview.png      generated overview

@@ -63,10 +63,19 @@ def scan_classes(project_root: Path) -> list[dict[str, object]]:
         r"\b(public|internal)\s+(?:partial\s+|abstract\s+|sealed\s+|static\s+)*(class|interface)\s+([A-Za-z_][A-Za-z0-9_]*)(?:\s*:\s*([^{]+))?"
     )
     prop_re = re.compile(
-        r"\bpublic\s+(?:virtual\s+|override\s+|static\s+)?([A-Za-z0-9_<>,\.\?\[\]]+)\s+([A-Za-z_][A-Za-z0-9_]*)\s*\{\s*get;"
+        r"\b(?:public|protected)\s+(?:virtual\s+|override\s+|static\s+|required\s+)?([A-Za-z0-9_<>,\.\?\[\]]+)\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?:\{\s*get;|=>)"
+    )
+    iface_prop_re = re.compile(
+        r"(?m)^\s*([A-Za-z0-9_<>,\.\?\[\]]+)\s+([A-Za-z_][A-Za-z0-9_]*)\s*\{\s*get;"
     )
     method_re = re.compile(
-        r"\bpublic\s+(?:async\s+|virtual\s+|override\s+|static\s+)*([A-Za-z0-9_<>,\.\?\[\]]+)\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(([^)]*)\)"
+        r"\b(public|protected)\s+(?:async\s+|virtual\s+|override\s+|static\s+|abstract\s+)*([A-Za-z0-9_<>,\.\?\[\]]+)\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(([^)]*)\)"
+    )
+    iface_method_re = re.compile(
+        r"(?m)^\s*(?:Task(?:<[^>]+>)?|ValueTask(?:<[^>]+>)?|void|bool|int|double|string\??|List<[^>]+>|IReadOnlyList<[^>]+>|IEnumerable<[^>]+>|[A-Z][A-Za-z0-9_<>,\.\?\[\]]*)\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(([^)]*)\)\s*;"
+    )
+    field_re = re.compile(
+        r"\bprivate\s+(?:readonly\s+)?([A-Za-z0-9_<>,\.\?\[\]]+)\s+(_[A-Za-z0-9_]+)\s*;"
     )
 
     for cs_file in cs_files:
@@ -80,32 +89,60 @@ def scan_classes(project_root: Path) -> list[dict[str, object]]:
 
         for m in class_re.finditer(text):
             _, kind, name, base_list = m.groups()
-            if name in {"App", "MauiProgram", "Resource"}:
+            if name in {"App", "Resource"}:
                 continue
             bases = []
             if base_list:
                 bases = [b.strip().split("<")[0].split(".")[-1] for b in base_list.split(",") if b.strip()]
 
-            props = []
+            props: list[tuple[str, str]] = []
+            seen_props: set[str] = set()
             for pm in prop_re.finditer(text):
                 ptype, pname = pm.groups()
-                props.append((pname, ptype.replace("<", "~").replace(">", "~")))
+                if pname not in seen_props and ptype not in {"return", "new", "var", "class", "interface"}:
+                    seen_props.add(pname)
+                    props.append((pname, ptype))
+            if kind == "interface":
+                for pm in iface_prop_re.finditer(text):
+                    ptype, pname = pm.groups()
+                    if pname not in seen_props and ptype not in {"return", "using", "namespace", "public", "private"}:
+                        seen_props.add(pname)
+                        props.append((pname, ptype))
+            if not props:
+                for fm in field_re.finditer(text):
+                    ftype, fname = fm.groups()
+                    if fname not in seen_props:
+                        seen_props.add(fname)
+                        props.append((fname, ftype))
 
-            methods = []
-            deps = []
+            methods: list[tuple[str, str]] = []
+            seen_methods: set[str] = set()
+            deps: list[str] = []
             for mm in method_re.finditer(text):
-                ret_type, mname, params = mm.groups()
+                vis, ret_type, mname, params = mm.groups()
                 if mname == name:
-                    # Constructor dependencies
                     for param in params.split(","):
                         parts = param.strip().split()
                         if len(parts) >= 2:
-                            dep_type = parts[0].split(".")[-1].replace("<", "~").replace(">", "~")
-                            deps.append(dep_type)
+                            dep_type = parts[0].split(".")[-1]
+                            if dep_type not in deps:
+                                deps.append(dep_type)
                     continue
-                methods.append((mname, ret_type.replace("<", "~").replace(">", "~")))
+                if mname not in seen_methods and ret_type not in {"return", "if", "while", "for", "foreach", "switch", "catch"}:
+                    seen_methods.add(mname)
+                    prefix = "#" if vis == "protected" else "+"
+                    methods.append((f"{prefix} {mname}", ret_type))
 
-            # Also check primary constructor or field injections
+            if kind == "interface":
+                for im in iface_method_re.finditer(text):
+                    full_line = im.group(0).strip()
+                    mname = im.group(1)
+                    ret_type = full_line.split(mname, 1)[0].strip()
+                    if mname not in seen_methods and ret_type not in {"return", "using", "namespace"}:
+                        seen_methods.add(mname)
+                        methods.append((f"+ {mname}", ret_type))
+
+            # Also check constructor injections
             ctor_re = re.compile(rf"\bpublic\s+{re.escape(name)}\s*\(([^)]*)\)")
             for cm in ctor_re.finditer(text):
                 for param in cm.group(1).split(","):
@@ -129,6 +166,188 @@ def scan_classes(project_root: Path) -> list[dict[str, object]]:
             )
 
     return classes
+
+
+def scan_erd_entities(project_root: Path) -> list[dict[str, object]]:
+    """Scan C# model files for SQLite / SQLiteNetExtensions ERD entities, keys, and relationships."""
+    entities: list[dict[str, object]] = []
+    cs_files = [
+        p for p in sorted(project_root.rglob("*.cs"))
+        if "/bin/" not in p.as_posix()
+        and "/obj/" not in p.as_posix()
+        and "/Scripts/" not in p.as_posix()
+        and "/Platforms/" not in p.as_posix()
+        and not is_test_source(p, project_root)
+    ]
+
+    entity_marker_re = re.compile(r"\[(?:Table|PrimaryKey|ForeignKey|OneToMany|ManyToOne|ManyToMany|OneToOne)\b")
+    class_re = re.compile(r"(?:\[Table\(\"([^\"]+)\"\)\]\s*)?\bpublic\s+(?:partial\s+)?class\s+([A-Za-z_][A-Za-z0-9_]*)")
+    prop_with_attrs_re = re.compile(
+        r"((?:\s*\[[^\]]+\]\s*)*)\s*public\s+(?:virtual\s+)?([A-Za-z0-9_<>,\.\?\[\]]+)\s+([A-Za-z_][A-Za-z0-9_]*)\s*\{\s*get;",
+        re.MULTILINE,
+    )
+
+    for cs_file in cs_files:
+        text = strip_comments(cs_file.read_text(encoding="utf-8", errors="ignore"))
+        if not entity_marker_re.search(text):
+            continue
+        cm = class_re.search(text)
+        if not cm:
+            continue
+        table_name = cm.group(1) or cm.group(2)
+        class_name = cm.group(2)
+        columns: list[dict[str, str]] = []
+        navs: list[dict[str, str]] = []
+        fk_count = 0
+
+        for pm in prop_with_attrs_re.finditer(text):
+            attrs, ptype, pname = pm.groups()
+            attrs_str = attrs or ""
+            if re.search(r"\[OneToMany\b", attrs_str):
+                navs.append({"kind": "1:N", "name": pname, "attr": "[OneToMany]", "target": re.sub(r".*<([^>]+)>", r"\1", ptype)})
+                continue
+            if re.search(r"\[ManyToOne\b", attrs_str):
+                navs.append({"kind": "N:1", "name": pname, "attr": "[ManyToOne]", "target": ptype.rstrip("?")})
+                continue
+            if re.search(r"\[ManyToMany\b", attrs_str):
+                navs.append({"kind": "M:N", "name": pname, "attr": "[ManyToMany]", "target": re.sub(r".*<([^>]+)>", r"\1", ptype)})
+                continue
+            if re.search(r"\[OneToOne\b", attrs_str):
+                navs.append({"kind": "1:1", "name": pname, "attr": "[OneToOne]", "target": ptype.rstrip("?")})
+                continue
+
+            fk_match = re.search(r"\[ForeignKey\(typeof\(([A-Za-z_][A-Za-z0-9_]*)\)\)\]", attrs_str)
+            if re.search(r"\[PrimaryKey\b", attrs_str):
+                badge = "PK"
+                extra = f"{ptype}, AutoInc" if re.search(r"\[AutoIncrement\b", attrs_str) else ptype
+            elif fk_match:
+                badge = "FK"
+                fk_count += 1
+                extra = f"-> {fk_match.group(1)}.Id"
+            elif re.search(r"\[Unique\b", attrs_str):
+                badge = "UQ"
+                extra = f"Unique ({ptype})"
+            elif re.search(r"\[NotNull\b", attrs_str):
+                badge = "NN"
+                extra = ptype
+            else:
+                badge = "COL"
+                extra = ptype
+            columns.append({"badge": badge, "name": pname, "detail": extra})
+
+        if columns or navs:
+            entities.append(
+                {
+                    "table": table_name,
+                    "class_name": class_name,
+                    "is_junction": fk_count >= 2,
+                    "columns": columns[:8],
+                    "navs": navs[:5],
+                }
+            )
+
+    return entities
+
+
+def build_erd_mermaid(entities: list[dict[str, object]]) -> str:
+    """Build a Mermaid erDiagram source file from scanned SQLite entities."""
+    lines = ["erDiagram"]
+    entity_names = {str(e["class_name"]): str(e["table"]) for e in entities}
+    for e in entities:
+        tname = str(e["table"])
+        lines.append(f"    {tname} {{")
+        for col in e.get("columns", []):
+            badge = col["badge"]
+            ctype = col["detail"].split(",")[0].split("->")[0].strip().replace("?", "") or "string"
+            if not re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", ctype):
+                ctype = "int" if badge in {"PK", "FK"} else "string"
+            key_tok = " PK" if badge == "PK" else (" FK" if badge == "FK" else "")
+            lines.append(f"        {ctype} {col['name']}{key_tok}")
+        lines.append("    }")
+    seen_edges: set[tuple[str, str, str]] = set()
+    for e in entities:
+        src_table = str(e["table"])
+        for col in e.get("columns", []):
+            if col["badge"] == "FK" and "->" in col["detail"]:
+                target_cls = col["detail"].split("->")[1].strip().split(".")[0]
+                target_table = entity_names.get(target_cls, target_cls)
+                edge = (target_table, src_table, col["name"])
+                if edge not in seen_edges:
+                    seen_edges.add(edge)
+                    lines.append(f'    {target_table} ||--o{{ {src_table} : "{col["name"]} (1:N)"')
+    return "\n".join(lines) + "\n"
+
+
+def build_visual_erd_html(entities: list[dict[str, object]]) -> str:
+    """Build a publication-grade visual ERD diagram (PK/FK/NN/UQ/COL badges, Navigation, relations, legend)."""
+    palette = [
+        ("erd-blue", "צד ה-1 / ישות ראשית"),
+        ("erd-teal", "ישות מקושרת (1:N / M:N)"),
+        ("erd-purple", "ישות (M:N)"),
+        ("erd-indigo", "ישות נתונים"),
+    ]
+    cards: list[str] = []
+    rel_badges: list[str] = []
+    color_idx = 0
+    for e in entities:
+        tname = html.escape(str(e["table"]))
+        if e.get("is_junction"):
+            cls = "erd-amber"
+            role_label = "טבלת גישור (Junction)"
+        else:
+            cls, role_label = palette[color_idx % len(palette)]
+            color_idx += 1
+
+        col_rows = []
+        for col in e.get("columns", []):
+            b = html.escape(str(col["badge"]))
+            b_cls = f"badge-{b.lower()}"
+            col_rows.append(
+                f'<div class="erd-row" dir="ltr">'
+                f'<span class="erd-badge {b_cls}">{b}</span>'
+                f'<span class="erd-col-name">{html.escape(str(col["name"]))}</span>'
+                f'<span class="erd-col-type">{html.escape(str(col["detail"]))}</span>'
+                f'</div>'
+            )
+            if col["badge"] == "FK" and "->" in str(col["detail"]):
+                target = str(col["detail"]).split("->")[1].strip().split(".")[0]
+                rel_badges.append(
+                    f'<span class="erd-rel-pill" dir="ltr"><strong>{html.escape(target)}</strong> 1 &#8212;&#8212; N <strong>{tname}</strong> ({html.escape(str(col["name"]))} FK)</span>'
+                )
+
+        nav_rows = []
+        for nav in e.get("navs", []):
+            nav_rows.append(
+                f'<div class="erd-row" dir="ltr">'
+                f'<span class="erd-badge badge-nav">{html.escape(str(nav["kind"]))}</span>'
+                f'<span class="erd-col-name">{html.escape(str(nav["name"]))}</span>'
+                f'<span class="erd-col-type">{html.escape(str(nav["attr"]))}</span>'
+                f'</div>'
+            )
+        nav_block = (
+            f'<div class="erd-nav-head" dir="ltr">Navigation (SQLiteNetExtensions)</div>{"".join(nav_rows)}'
+            if nav_rows else ""
+        )
+
+        cards.append(
+            f'<div class="erd-card {cls}">'
+            f'<div class="erd-header"><span class="erd-title" dir="ltr">{tname}</span><span class="erd-role">{role_label}</span></div>'
+            f'<div class="erd-body">{"".join(col_rows)}{nav_block}</div>'
+            f'</div>'
+        )
+
+    rel_strip = (
+        f'<div class="erd-rel-strip"><span class="erd-rel-title">קשרי מפתחות זרים (1:N / M:N):</span> {"".join(rel_badges)}</div>'
+        if rel_badges else ""
+    )
+    notes = (
+        '<div class="erd-notes">'
+        '<div class="erd-note"><strong>כלל הזהב בקשר 1:N</strong><div>המפתח הזר (<code dir="ltr">FK</code>) וה-<code dir="ltr">[ManyToOne]</code> נמצאים בצד ה-N; הרשימה עם <code dir="ltr">[OneToMany]</code> נמצאת בצד ה-1.</div></div>'
+        '<div class="erd-note"><strong>טבלת גישור (Junction) בקשר M:N</strong><div>שוברת קשר רבים-לרבים לשני קשרי 1:N ומחזיקה שני מפתחות זרים ומידע ייחודי לקשר.</div></div>'
+        '<div class="erd-note"><strong>CascadeOperation</strong><div>קובע מה קורה לישויות ילדים בעת קריאה/שמירה/מחיקה (<code dir="ltr">CascadeRead</code>, <code dir="ltr">CascadeInsert</code>, <code dir="ltr">CascadeDelete</code>).</div></div>'
+        '</div>'
+    )
+    return f'<div class="diagram-visual"><div class="erd-grid">{"".join(cards)}</div>{rel_strip}{notes}</div>'
 
 
 def scan_screen_flow(project_root: Path) -> tuple[list[str], list[tuple[str, str, str]]]:
@@ -191,9 +410,12 @@ def build_uml_mermaid(classes: list[dict[str, object]]) -> str:
         if c["kind"] == "interface":
             lines.append("    <<interface>>")
         for pname, ptype in c["props"]:
-            lines.append(f"    +{ptype} {pname}")
+            m_type = str(ptype).replace("<", "~").replace(">", "~")
+            lines.append(f"    +{m_type} {pname}")
         for mname, rtype in c["methods"]:
-            lines.append(f"    +{mname}() {rtype}")
+            clean_m = str(mname).lstrip("+#- ").strip()
+            m_ret = str(rtype).replace("<", "~").replace(">", "~")
+            lines.append(f"    +{clean_m}() {m_ret}")
         lines.append("  }")
 
     seen_rel: set[str] = set()
@@ -287,69 +509,76 @@ def build_visual_overview_html(classes: list[dict[str, object]], screens: list[s
 
 
 def build_visual_flow_html(screens: list[str], edges: list[tuple[str, str, str]], classes: list[dict[str, object]]) -> str:
-    """Build a dedicated wide SVG tree Screen Flow diagram from AppShell to color-coded screen cards and ViewModels."""
-    vm_names = {str(c["name"]) for c in classes if classify_swimlane(c) == "viewmodels"}
+    """Build a dedicated wide SVG tree Screen Flow diagram from AppShell to enriched color-coded screen cards."""
+    vm_map = {str(c["name"]): c for c in classes if classify_swimlane(c) == "viewmodels"}
+    svc_names = [str(c["name"]) for c in classes if classify_swimlane(c) == "services"][:5]
     display_screens = [s for s in screens if s != "AppShell"] or ["MainPage"]
-    display_screens = display_screens[:8]
+    display_screens = display_screens[:6]
 
-    card_w = 190
-    gap = 22
-    total_w = max(920, len(display_screens) * (card_w + gap) + 40)
-    svg_h = 220
+    card_w = 210
+    gap = 18
+    total_w = max(960, len(display_screens) * (card_w + gap) + 40)
+    svg_h = 118
     root_x = total_w // 2
-    root_y = 44
+    root_y = 36
 
     palette = [
-        ("#eef2ff", "#4f46e5", "#312e81"),
-        ("#f5f3ff", "#7c3aed", "#4c1d95"),
-        ("#ecfeff", "#0891b2", "#164e63"),
-        ("#f0fdf4", "#16a34a", "#14532d"),
-        ("#fffbeb", "#d97706", "#78350f"),
-        ("#fdf2f8", "#db2777", "#831843"),
+        ("#eff6ff", "#2563eb", "#1e40af"),
+        ("#f0fdfa", "#0d9488", "#115e59"),
+        ("#f5f3ff", "#7c3aed", "#5b21b6"),
+        ("#fffbeb", "#d97706", "#92400e"),
+        ("#fdf2f8", "#db2777", "#9d174d"),
+        ("#eef2ff", "#4f46e5", "#3730a3"),
     ]
 
     svg_lines: list[str] = []
-    svg_nodes: list[str] = []
+    cards_html: list[str] = []
     start_x = (total_w - (len(display_screens) * card_w + (len(display_screens) - 1) * gap)) // 2
 
     for idx, scr in enumerate(display_screens):
         cx = start_x + idx * (card_w + gap) + card_w // 2
-        card_x = start_x + idx * (card_w + gap)
         bg, border, fg = palette[idx % len(palette)]
         guess_vm = scr.replace("Page", "ViewModel") if scr.endswith("Page") else f"{scr}ViewModel"
-        vm_label = guess_vm if guess_vm in vm_names else ("(BindingContext)" if not vm_names else guess_vm)
+        vm_obj = vm_map.get(guess_vm)
+        vm_label = guess_vm if vm_obj else "(BindingContext)"
+        bullets: list[str] = []
+        if vm_obj:
+            for pname, _ in list(vm_obj.get("props", []))[:2]:
+                bullets.append(f"<li><code>{html.escape(str(pname))}</code></li>")
+            for mname, _ in list(vm_obj.get("methods", []))[:2]:
+                clean_m = str(mname).lstrip("+#- ").strip()
+                bullets.append(f"<li><code>{html.escape(clean_m)}()</code></li>")
+        if not bullets:
+            bullets.append("<li>אינטראקציית משתמש ו-Data Binding</li>")
 
         svg_lines.append(
-            f'<path d="M {root_x} {root_y + 22} C {root_x} 95, {cx} 80, {cx} 118" '
-            f'fill="none" stroke="#64748b" stroke-width="2" marker-end="url(#arrowHead)" />'
+            f'<path d="M {root_x} {root_y + 22} L {root_x} 76 L {cx} 76 L {cx} 110" '
+            f'fill="none" stroke="{border}" stroke-width="2.5" marker-end="url(#arrowHead)" />'
         )
-        svg_nodes.append(
-            f'<g>'
-            f'<rect x="{card_x}" y="122" width="{card_w}" height="78" rx="12" fill="{bg}" stroke="{border}" stroke-width="2"/>'
-            f'<text x="{cx}" y="152" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="14" font-weight="700" fill="{fg}">{html.escape(scr)}</text>'
-            f'<line x1="{card_x + 14}" y1="164" x2="{card_x + card_w - 14}" y2="164" stroke="{border}" stroke-opacity="0.35" stroke-width="1"/>'
-            f'<text x="{cx}" y="184" text-anchor="middle" font-family="Consolas, monospace" font-size="11.5" fill="#475569">{html.escape(vm_label)}</text>'
-            f'</g>'
+        cards_html.append(
+            f'<div class="sf-card" style="border-color:{border};">'
+            f'<div class="sf-card-head" style="background:{border};"><div class="sf-card-title" dir="ltr">{html.escape(scr)}</div></div>'
+            f'<div class="sf-card-body">'
+            f'<div class="sf-vm-pill" dir="ltr">{html.escape(vm_label)}</div>'
+            f'<ul class="sf-bullets">{"".join(bullets[:3])}</ul>'
+            f'</div></div>'
         )
-
-    nav_pills = []
-    for src, dst, label in edges[:8]:
-        nav_pills.append(
-            f'<span class="nav-pill" dir="ltr"><strong>{html.escape(src)}</strong> &#8594; <strong>{html.escape(dst)}</strong> <em>({html.escape(label)})</em></span>'
-        )
-    nav_row = f'<div class="nav-edges-row"><span class="nav-row-title">Navigation Routes:</span> {"".join(nav_pills)}</div>' if nav_pills else ""
 
     svg = (
         f'<svg viewBox="0 0 {total_w} {svg_h}" width="100%" style="max-width:1320px;display:block;margin:0 auto;" xmlns="http://www.w3.org/2000/svg">'
         f'<defs><marker id="arrowHead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">'
-        f'<polygon points="0 0, 10 3.5, 0 7" fill="#64748b"/></marker></defs>'
+        f'<polygon points="0 0, 10 3.5, 0 7" fill="#475569"/></marker></defs>'
         f'{"".join(svg_lines)}'
-        f'<rect x="{root_x - 105}" y="{root_y - 22}" width="210" height="44" rx="12" fill="#0f172a"/>'
-        f'<text x="{root_x}" y="{root_y + 5}" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="15" font-weight="700" fill="#ffffff">AppShell (Shell Navigation)</text>'
-        f'{"".join(svg_nodes)}'
+        f'<rect x="{root_x - 140}" y="{root_y - 22}" width="280" height="44" rx="12" fill="#0369a1"/>'
+        f'<text x="{root_x}" y="{root_y + 5}" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="14.5" font-weight="700" fill="#ffffff">AppShell — נקודת פתיחה וניווט ראשי</text>'
         f'</svg>'
     )
-    return f'<div class="diagram-visual" dir="ltr">{svg}{nav_row}</div>'
+    shared_strip = (
+        f'<div class="sf-shared-strip">כל המסכים חולקים שירותים מוזרקים דרך <code>MauiProgram</code> (DI): '
+        f'<span dir="ltr">{", ".join(html.escape(s) for s in svc_names)}</span></div>'
+        if svc_names else ""
+    )
+    return f'<div class="diagram-visual">{svg}<div class="sf-cards-grid">{"".join(cards_html)}</div>{shared_strip}</div>'
 
 
 def build_visual_uml_html(classes: list[dict[str, object]]) -> str:
@@ -399,19 +628,21 @@ def build_visual_uml_html(classes: list[dict[str, object]]) -> str:
             for pname, ptype in props_list
         )
         methods_html = "".join(
-            f'<div class="uml-member">+ <strong>{html.escape(mname)}()</strong> : {html.escape(rtype)}</div>'
+            f'<div class="uml-member">{html.escape(mname)}() : {html.escape(rtype)}</div>'
             for mname, rtype in methods_list
         )
+        badge_map = {"views": "View", "viewmodels": "VM", "services": "Service", "models": "Model"}
+        role_badge = "&lt;&lt;Interface&gt;&gt;" if c.get("kind") == "interface" else ("DTO" if is_dto else ("Shell" if cname.lower() == "appshell" else ("Base" if cname.lower().startswith("base") else badge_map.get(lane_key, ""))))
         sections = ""
         if props_html:
             sections += f'<div class="uml-section">{props_html}</div>'
         if methods_html:
             sections += f'<div class="uml-section">{methods_html}</div>'
         if not sections:
-            sections = '<div class="uml-section"><div class="uml-empty">(structural type)</div></div>'
+            sections = '<div class="uml-section"><div class="uml-empty">(XAML / structural type)</div></div>'
         return (
             f'<div class="{card_cls}" dir="ltr">'
-            f'<div class="uml-header"><div class="uml-title">{stereotype}{html.escape(cname)}</div></div>'
+            f'<div class="uml-header"><div class="uml-title">{html.escape(cname)}</div><span class="uml-role-tag">{role_badge}</span></div>'
             f'{sections}'
             f'</div>'
         )
@@ -459,6 +690,7 @@ def capture_diagram_images(html_path: Path, images_dir: Path) -> list[Path]:
     flow_png = images_dir / "Screen-Flow.png"
     uml_png = images_dir / "Architecture-UML.png"
     overview_png = images_dir / "Architecture-Overview.png"
+    erd_png = images_dir / "Architecture-ERD.png"
 
     if importlib.util.find_spec("playwright") is not None:
         try:
@@ -473,6 +705,7 @@ def capture_diagram_images(html_path: Path, images_dir: Path) -> list[Path]:
                     ('[data-guide-block="architecture-overview"]', overview_png),
                     ('[data-guide-block="screen-flow"]', flow_png),
                     ('[data-guide-block="uml-diagram"]', uml_png),
+                    ('[data-guide-block="erd-diagram"]', erd_png),
                 ):
                     loc = page.locator(selector)
                     if loc.count() == 1:
@@ -532,6 +765,7 @@ def main() -> int:
 
     classes = scan_classes(project_root)
     screens, edges = scan_screen_flow(project_root)
+    erd_entities = scan_erd_entities(project_root)
 
     uml_mmd = build_uml_mermaid(classes)
     flow_mmd = build_screen_flow_mermaid(screens, edges)
@@ -541,11 +775,24 @@ def main() -> int:
 
     uml_path = diagrams_dir / "Architecture-UML.mmd"
     flow_path = diagrams_dir / "Screen-Flow.mmd"
+    erd_path = diagrams_dir / "Architecture-ERD.mmd"
     prompts_path = diagrams_dir / "Architecture-Diagram-Prompts.md"
     html_path = diagrams_dir / "Architecture-Preview.html"
 
     uml_path.write_text(uml_mmd, encoding="utf-8")
     flow_path.write_text(flow_mmd, encoding="utf-8")
+
+    erd_section_html = ""
+    if erd_entities:
+        erd_mmd = build_erd_mermaid(erd_entities)
+        erd_path.write_text(erd_mmd, encoding="utf-8")
+        visual_erd = build_visual_erd_html(erd_entities)
+        erd_section_html = (
+            '\n    <section class="card" data-guide-block="erd-diagram">\n'
+            '      <h2>4. תרשים קשרי ישויות (Entity-Relationship Diagram — ERD)</h2>\n'
+            f'      {visual_erd}\n'
+            '    </section>'
+        )
 
     html_content = f"""<!DOCTYPE html>
 <html lang="he" dir="rtl">
@@ -603,8 +850,48 @@ def main() -> int:
     .card-models .uml-header {{ background: #dbeafe; color: #1e3a8a; }}
     .card-dto {{ border-color: #d97706; }}
     .card-dto .uml-header {{ background: #fef3c7; color: #78350f; }}
-    .uml-header {{ padding: 6px 10px; border-bottom: 1px solid rgba(15,23,42,0.12); }}
+    .uml-header {{ padding: 6px 10px; border-bottom: 1px solid rgba(15,23,42,0.12); display: flex; justify-content: space-between; align-items: center; gap: 6px; }}
     .uml-title {{ font-size: 12.5px; font-weight: 800; font-family: Consolas, monospace; }}
+    .uml-role-tag {{ font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 999px; background: rgba(255,255,255,0.75); color: #334155; border: 1px solid rgba(15,23,42,0.12); }}
+    /* Enriched Screen Flow Cards */
+    .sf-cards-grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin-top: 6px; }}
+    .sf-card {{ background: #ffffff; border: 2px solid #cbd5e1; border-radius: 12px; overflow: hidden; }}
+    .sf-card-head {{ padding: 8px 12px; color: #ffffff; text-align: center; }}
+    .sf-card-title {{ font-weight: 800; font-size: 13.5px; font-family: Consolas, monospace; }}
+    .sf-card-body {{ padding: 10px 12px; }}
+    .sf-vm-pill {{ text-align: center; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 8px; padding: 4px 8px; font-family: Consolas, monospace; font-size: 11.5px; font-weight: 700; color: #0f172a; margin-bottom: 8px; }}
+    .sf-bullets {{ margin: 0; padding-inline-start: 18px; font-size: 11.5px; color: #334155; line-height: 1.5; }}
+    .sf-shared-strip {{ margin-top: 12px; padding: 8px 14px; background: #f0fdfa; border: 1.5px solid #5eead4; border-radius: 10px; text-align: center; font-size: 12px; color: #134e4a; font-weight: 600; }}
+    /* Visual ERD Cards */
+    .erd-grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 16px; }}
+    .erd-card {{ background: #ffffff; border: 2px solid #334155; border-radius: 12px; overflow: hidden; }}
+    .erd-blue {{ border-color: #2563eb; }} .erd-blue .erd-header {{ background: #2563eb; }}
+    .erd-teal {{ border-color: #0d9488; }} .erd-teal .erd-header {{ background: #0d9488; }}
+    .erd-purple {{ border-color: #7c3aed; }} .erd-purple .erd-header {{ background: #7c3aed; }}
+    .erd-amber {{ border-color: #d97706; }} .erd-amber .erd-header {{ background: #d97706; }}
+    .erd-indigo {{ border-color: #4f46e5; }} .erd-indigo .erd-header {{ background: #4f46e5; }}
+    .erd-header {{ padding: 8px 12px; color: #ffffff; display: flex; justify-content: space-between; align-items: center; }}
+    .erd-title {{ font-weight: 800; font-size: 14px; font-family: Consolas, monospace; }}
+    .erd-role {{ font-size: 10.5px; background: rgba(255,255,255,0.22); padding: 2px 8px; border-radius: 999px; }}
+    .erd-body {{ padding: 8px 10px; }}
+    .erd-row {{ display: flex; align-items: center; gap: 8px; padding: 4px 2px; border-bottom: 1px solid #f1f5f9; font-family: Consolas, monospace; font-size: 11.5px; }}
+    .erd-row:last-child {{ border-bottom: none; }}
+    .erd-badge {{ font-size: 9.5px; font-weight: 800; padding: 1px 6px; border-radius: 4px; min-width: 30px; text-align: center; }}
+    .badge-pk {{ background: #fef08a; color: #854d0e; border: 1px solid #eab308; }}
+    .badge-fk {{ background: #dbeafe; color: #1e40af; border: 1px solid #60a5fa; }}
+    .badge-nn {{ background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; }}
+    .badge-uq {{ background: #f3e8ff; color: #6b21a8; border: 1px solid #c084fc; }}
+    .badge-col {{ background: #f8fafc; color: #64748b; border: 1px solid #e2e8f0; }}
+    .badge-nav {{ background: #ede9fe; color: #5b21b6; border: 1px solid #a78bfa; }}
+    .erd-col-name {{ font-weight: 700; color: #0f172a; flex: 1; }}
+    .erd-col-type {{ color: #64748b; font-size: 10.5px; }}
+    .erd-nav-head {{ margin-top: 8px; padding-top: 6px; border-top: 1px dashed #cbd5e1; font-size: 10.5px; font-weight: 700; color: #475569; margin-bottom: 4px; }}
+    .erd-rel-strip {{ margin-top: 12px; padding: 8px 12px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 11.5px; }}
+    .erd-rel-title {{ font-weight: 700; color: #0f172a; }}
+    .erd-rel-pill {{ background: #ffffff; border: 1px solid #94a3b8; border-radius: 6px; padding: 2px 8px; font-family: Consolas, monospace; direction: ltr; unicode-bidi: isolate; }}
+    .erd-notes {{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 12px; }}
+    .erd-note {{ background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 10px; font-size: 11px; color: #334155; line-height: 1.45; }}
+    .erd-note strong {{ display: block; color: #0f172a; margin-bottom: 3px; font-size: 11.5px; }}
     .uml-section {{ padding: 6px 10px; border-bottom: 1px solid #e2e8f0; font-family: Consolas, monospace; font-size: 11px; color: #1e293b; }}
     .uml-section:last-child {{ border-bottom: none; }}
     .uml-member {{ margin: 2px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
@@ -634,7 +921,7 @@ def main() -> int:
     <section class="card" data-guide-block="uml-diagram">
       <h2>3. תרשים מחלקות לפי שכבות (UML Swimlanes)</h2>
       {visual_uml}
-    </section>
+    </section>{erd_section_html}
   </main>
 </body>
 </html>

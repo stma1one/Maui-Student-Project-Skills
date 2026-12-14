@@ -271,7 +271,7 @@ def validate_package_manifests(repo_root: Path) -> list[str]:
         errors.append("Missing CHANGELOG.md")
     else:
         cl_text = changelog_path.read_text(encoding="utf-8-sig")
-        for hist_ver in ("1.9.3", "1.9.2", "1.9.1", "1.9.0", "1.8.1", "1.8.0", "1.7.0", "1.6.0", "1.5.9", "1.5.8", "1.5.7", "1.5.6", "1.5.5", "1.5.4", "1.5.3", "1.5.2", "1.5.1", "1.5.0", "1.4.1", "1.4.0", "1.3.0", "1.2.0"):
+        for hist_ver in ("1.10.0", "1.9.3", "1.9.2", "1.9.1", "1.9.0", "1.8.1", "1.8.0", "1.7.0", "1.6.0", "1.5.9", "1.5.8", "1.5.7", "1.5.6", "1.5.5", "1.5.4", "1.5.3", "1.5.2", "1.5.1", "1.5.0", "1.4.1", "1.4.0", "1.3.0", "1.2.0"):
             if f"## [{hist_ver}]" not in cl_text:
                 errors.append(f"CHANGELOG.md is missing release heading '## [{hist_ver}]'.")
         if "Vanilla C# MVVM Policy" not in cl_text:
@@ -951,6 +951,49 @@ def validate_install_and_compliance_scripts(repo_root: Path) -> list[str]:
             good_v19_issues = vlb_mod.validate_html(good_v19_html)
             if good_v19_issues:
                 errors.append(f"Long multi-word code table failed Validate-Learning-Book.py (expected zoom >= 0.85): {good_v19_issues}")
+
+            # 12c. Generate-Architecture-Diagrams.py ERD + clean generics + interface/protected scanning regression test
+            diag_eval_dir = tmp_path / "diag_v110_eval"
+            (diag_eval_dir / "Models").mkdir(parents=True, exist_ok=True)
+            (diag_eval_dir / "Services").mkdir(parents=True, exist_ok=True)
+            (diag_eval_dir / "ViewModels").mkdir(parents=True, exist_ok=True)
+            (diag_eval_dir / "Views").mkdir(parents=True, exist_ok=True)
+            (diag_eval_dir / "Models/Teacher.cs").write_text(
+                '[Table("Teachers")]\npublic class Teacher {\n  [PrimaryKey, AutoIncrement] public int Id { get; set; }\n  [NotNull] public string FullName { get; set; }\n  [OneToMany] public List<Course> Courses { get; set; }\n}\n',
+                encoding="utf-8",
+            )
+            (diag_eval_dir / "Models/Course.cs").write_text(
+                '[Table("Courses")]\npublic class Course {\n  [PrimaryKey, AutoIncrement] public int Id { get; set; }\n  [ForeignKey(typeof(Teacher))] public int TeacherId { get; set; }\n  [ManyToOne] public Teacher Teacher { get; set; }\n}\n',
+                encoding="utf-8",
+            )
+            (diag_eval_dir / "Services/IApiKeyService.cs").write_text(
+                'public interface IApiKeyService {\n  Task<string?> GetKeyAsync();\n  Task SaveKeyAsync(string key);\n}\n',
+                encoding="utf-8",
+            )
+            (diag_eval_dir / "ViewModels/BaseViewModel.cs").write_text(
+                'public class BaseViewModel {\n  public bool IsLoading { get; set; }\n  protected void OnPropertyChanged(string name = "") {}\n}\n',
+                encoding="utf-8",
+            )
+            (diag_eval_dir / "Views/TeachersPage.xaml").write_text("<ContentPage />\n", encoding="utf-8")
+            diag_py = repo_root / "project-template/Scripts/Generate-Architecture-Diagrams.py"
+            res_diag = subprocess.run([sys.executable, str(diag_py), "--project-root", str(diag_eval_dir)], capture_output=True, text=True)
+            if res_diag.returncode != 0:
+                errors.append(f"Generate-Architecture-Diagrams.py failed on ERD+Interface test project: {res_diag.stdout} {res_diag.stderr}")
+            else:
+                preview_html = (diag_eval_dir / "Learning/Diagrams/Architecture-Preview.html").read_text(encoding="utf-8")
+                if "Task~string?~" in preview_html:
+                    errors.append("Generate-Architecture-Diagrams.py leaked Mermaid tilde 'Task~string?~' into HTML UML!")
+                if "GetKeyAsync" not in preview_html or "OnPropertyChanged" not in preview_html:
+                    errors.append("Generate-Architecture-Diagrams.py missed interface methods or protected methods in UML!")
+                for expected_art in (
+                    "Learning/Diagrams/Architecture-ERD.mmd",
+                    "Learning/Images/Architecture-ERD.png",
+                    "Learning/Images/Architecture-Overview.png",
+                    "Learning/Images/Screen-Flow.png",
+                    "Learning/Images/Architecture-UML.png",
+                ):
+                    if not (diag_eval_dir / expected_art).is_file():
+                        errors.append(f"Generate-Architecture-Diagrams.py did not generate expected artifact: {expected_art}")
 
         # 13. Install & Upgrade version-tracking regression test (.agents/skills/.installed-version + MAJOR warning)
         pkg_ver = (repo_root / "VERSION").read_text(encoding="utf-8-sig").strip()
