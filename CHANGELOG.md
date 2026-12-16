@@ -6,6 +6,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [1.11.0] - 2026-12-16
+
+### Added
+- **Cross-Platform Individual Guide & Diagram PDF Exporter (`Scripts/Export-Docs-Pdfs.py`, `Export-Docs-Pdfs.ps1`, `Export-Docs-Pdfs.sh`, mirrored from `companion-skills/.../scripts/export_docs_pdfs.py`):** Generic, zero-hardcoding exporter for Windows, macOS, and Linux that exports every `Learning/Guides/*.md` (with dynamic cover page auto-detected from `.csproj`, `phone-shot` portrait framing for `*-live.png`/`*-android.png`, `<pre class="code-diff">` + `<mark>` diff highlighting, table identifier wrapping `.code-nowrap`/`.code-wrap`, and raw Mermaid stripping) and standalone `Learning/Diagrams/*.html` (plus `Learning/Mockups/*.html` via `--include-mockups`) into individual PDFs in `Docs/`. Uses `PyMuPDF` (`fitz`, already in `Learning-Book-Requirements.txt`) to convert relative `.pdf` links to clickable `LINK_URI` annotations and writes via temp staging files for Windows `PermissionError` safety.
+- **Live Playwright Regression Test (`12d` in `scripts/Run-Evals.py`):** Verifies `Export-Docs-Pdfs.py` exports both Markdown guides (with `<mark>` diffs, wide tables, and Mermaid stripping) and standalone HTML diagrams cleanly into `Docs/*.pdf`.
+
+### Changed
+- **Visual Design Language Upgrade in `Generate-Architecture-Diagrams.py` (`generate_architecture_diagrams.py`):**
+  - Rich gradient UML card headers with white text (`linear-gradient(135deg, ...)` per architectural layer: Views, ViewModels, Base, Interface, Services, Models, DTOs).
+  - Semantic member coloring inside UML cards (blue `: BaseClass` tags, purple `*Command` highlights, teal method signatures).
+  - Side-by-side dashed sub-boxes in Swimlane 4 separating Domain Models (blue) from Query/Transfer DTOs (amber) when both exist.
+  - Unified `.canvas` card styling (`Assistant` + `Fira Code` fonts, centered `24px` headings, subtle gradient frame) and polished `Architecture-Overview.png` layout with amber DI Container and emerald Unit Tests sidebars.
+
+### Teacher Upgrade Action
+- Run `Install-Skill.ps1 -Target Project -ProjectPath <path> -Upgrade` (or `Install-Skill.sh Project <path> --upgrade`) to add `Scripts/Export-Docs-Pdfs.ps1/.sh/.py` and refresh `Scripts/Generate-Architecture-Diagrams.py`. No manual changes to student `Learning/` files are required.
+
+---
+
 ## [1.10.0] - 2026-12-14
 
 ### Added

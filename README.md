@@ -1,6 +1,6 @@
 # MAUI K12 Baton Workflow Skill
 
-Portable agent-skill package (v1.10.0) for teaching high-school students to build .NET MAUI projects through staged planning, concept gates, ownership negotiation, implementation, verification, and learning documentation.
+Portable agent-skill package (v1.11.0) for teaching high-school students to build .NET MAUI projects through staged planning, concept gates, ownership negotiation, implementation, verification, and learning documentation.
 
 > **Versioning & Releases:** The canonical version lives in [`VERSION`](VERSION). See [`CHANGELOG.md`](CHANGELOG.md) for release notes and teacher upgrade actions, and [`VERSIONING.md`](VERSIONING.md) for SemVer and breaking-change rules. Installed student projects record their version in `.agents/skills/.installed-version`.
 
@@ -70,6 +70,7 @@ maui-k12-baton-workflow/
 |       |-- Check-Learning-Book-Prerequisites.py
 |       |-- Ensure-Maui-DevFlow.ps1 / .sh / .py
 |       |-- Ensure-Test-Project.ps1 / .sh / .py
+|       |-- Export-Docs-Pdfs.ps1 / .sh / .py
 |       |-- Generate-Architecture-Diagrams.ps1 / .sh / .py
 |       |-- Generate-Learning-Book-Pdf.ps1 / .sh / .py
 |       |-- Validate-Bagrut-Compliance.ps1 / .sh / .py

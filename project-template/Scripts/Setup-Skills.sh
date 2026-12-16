@@ -435,9 +435,10 @@ SOURCE_DIR="$ROOT/.agents/skills/maui-step-guide-author/scripts"
 TARGET_DIR="$ROOT/Scripts"
 mkdir -p "$TARGET_DIR"
 
-for source_name in generate_book_pdf.py capture_mockup_blocks.py validate_learning_book.py validate_bagrut_compliance.py generate_architecture_diagrams.py ensure_maui_devflow.py ensure_test_project.py validate_tests.py requirements-learning-book.txt; do
+for source_name in generate_book_pdf.py export_docs_pdfs.py capture_mockup_blocks.py validate_learning_book.py validate_bagrut_compliance.py generate_architecture_diagrams.py ensure_maui_devflow.py ensure_test_project.py validate_tests.py requirements-learning-book.txt; do
     case "$source_name" in
         generate_book_pdf.py) target_name="Generate-Learning-Book-Pdf.py" ;;
+        export_docs_pdfs.py) target_name="Export-Docs-Pdfs.py" ;;
         capture_mockup_blocks.py) target_name="Capture-Mockup-Blocks.py" ;;
         validate_learning_book.py) target_name="Validate-Learning-Book.py" ;;
         validate_bagrut_compliance.py) target_name="Validate-Bagrut-Compliance.py" ;;

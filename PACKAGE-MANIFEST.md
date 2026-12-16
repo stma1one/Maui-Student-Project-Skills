@@ -1,7 +1,7 @@
 # Package Manifest
 
 Package: MAUI K12 Baton Workflow Skill
-Version: 1.10.0
+Version: 1.11.0
 Status: classroom-ready
 
 > **Single Source of Truth:** The canonical package version lives in [`VERSION`](VERSION). For release notes and teacher upgrade instructions, see [`CHANGELOG.md`](CHANGELOG.md). For Semantic Versioning, breaking-change rules, and the unified lockstep policy for `maui-step-guide-author`, see [`VERSIONING.md`](VERSIONING.md).
@@ -10,7 +10,7 @@ Status: classroom-ready
 
 Reusable agent workflow for .NET MAUI high-school student projects. It prevents coding agents from overwhelming students by splitting feature work into planning, confirmation, concept teaching, ownership negotiation, execution, code learning review, and verification stages, with optional live MAUI DevFlow runtime verification (when installed and supported on the active target platform), Ministry of Education 5-unit (883589) compliance tracking, and source-grounded Hebrew learning books and validated PDF compilation (`Docs/MAUI-Learning-Book.pdf`).
 
-## Complete Package File Inventory (97 Files)
+## Complete Package File Inventory (101 Files)
 
 ```text
 .gitattributes
@@ -43,6 +43,7 @@ companion-skills/maui-step-guide-author/skills/maui-step-guide-author/references
 companion-skills/maui-step-guide-author/skills/maui-step-guide-author/scripts/capture_mockup_blocks.py
 companion-skills/maui-step-guide-author/skills/maui-step-guide-author/scripts/ensure_maui_devflow.py
 companion-skills/maui-step-guide-author/skills/maui-step-guide-author/scripts/ensure_test_project.py
+companion-skills/maui-step-guide-author/skills/maui-step-guide-author/scripts/export_docs_pdfs.py
 companion-skills/maui-step-guide-author/skills/maui-step-guide-author/scripts/generate_architecture_diagrams.py
 companion-skills/maui-step-guide-author/skills/maui-step-guide-author/scripts/generate_book_pdf.py
 companion-skills/maui-step-guide-author/skills/maui-step-guide-author/scripts/requirements-learning-book.txt
@@ -68,6 +69,9 @@ project-template/Scripts/Ensure-Maui-DevFlow.sh
 project-template/Scripts/Ensure-Test-Project.ps1
 project-template/Scripts/Ensure-Test-Project.py
 project-template/Scripts/Ensure-Test-Project.sh
+project-template/Scripts/Export-Docs-Pdfs.ps1
+project-template/Scripts/Export-Docs-Pdfs.py
+project-template/Scripts/Export-Docs-Pdfs.sh
 project-template/Scripts/Generate-Architecture-Diagrams.ps1
 project-template/Scripts/Generate-Architecture-Diagrams.py
 project-template/Scripts/Generate-Architecture-Diagrams.sh
@@ -123,7 +127,7 @@ maui-k12-baton-workflow
 Companion Skill (Unified Lockstep Version):
 
 ```text
-maui-step-guide-author (v1.10.0)
+maui-step-guide-author (v1.11.0)
 ```
 
 ## Required Target Project Files (Installed by `Install-Skill`)

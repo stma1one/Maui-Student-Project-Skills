@@ -624,18 +624,24 @@ def build_visual_uml_html(classes: list[dict[str, object]]) -> str:
         props_list = list(c.get("props", []))[:4]
         methods_list = list(c.get("methods", []))[:4]
         props_html = "".join(
-            f'<div class="uml-member">+ {html.escape(ptype)} <strong>{html.escape(pname)}</strong></div>'
+            f'<div class="uml-member{" cmd" if "command" in pname.lower() else ""}">+ {html.escape(ptype)} <strong>{html.escape(pname)}</strong></div>'
             for pname, ptype in props_list
         )
         methods_html = "".join(
-            f'<div class="uml-member">{html.escape(mname)}() : {html.escape(rtype)}</div>'
+            f'<div class="uml-member mth">{html.escape(mname)}() : {html.escape(rtype)}</div>'
             for mname, rtype in methods_list
         )
+        bases_list = [str(b) for b in c.get("bases", []) if str(b)]
+        base_tag_html = f'<div class="uml-member tag">: {html.escape(", ".join(bases_list[:2]))}</div>' if bases_list else ""
         badge_map = {"views": "View", "viewmodels": "VM", "services": "Service", "models": "Model"}
         role_badge = "&lt;&lt;Interface&gt;&gt;" if c.get("kind") == "interface" else ("DTO" if is_dto else ("Shell" if cname.lower() == "appshell" else ("Base" if cname.lower().startswith("base") else badge_map.get(lane_key, ""))))
+        if cname.lower().startswith("base") and lane_key == "viewmodels":
+            card_cls = "uml-card card-base"
+        elif c.get("kind") == "interface" and lane_key == "services":
+            card_cls = "uml-card card-iface"
         sections = ""
-        if props_html:
-            sections += f'<div class="uml-section">{props_html}</div>'
+        if base_tag_html or props_html:
+            sections += f'<div class="uml-section">{base_tag_html}{props_html}</div>'
         if methods_html:
             sections += f'<div class="uml-section">{methods_html}</div>'
         if not sections:
@@ -652,11 +658,26 @@ def build_visual_uml_html(classes: list[dict[str, object]]) -> str:
         lane_items = lanes[lane_key]
         if not lane_items:
             continue
-        cards_html = "".join(render_card(c, lane_key) for c in lane_items[:6])
+        if lane_key == "models":
+            model_items = [c for c in lane_items if not any(k in str(c["name"]).lower() for k in ("dto", "request", "response", "summary", "count", "item"))]
+            dto_items = [c for c in lane_items if c not in model_items]
+            if model_items and dto_items:
+                m_html = "".join(render_card(c, lane_key) for c in model_items[:5])
+                d_html = "".join(render_card(c, lane_key) for c in dto_items[:4])
+                lane_body = (
+                    f'<div class="grid-data">'
+                    f'<div class="sub-box"><div class="sub-hdr">Domain Models</div><div class="swimlane-cards">{m_html}</div></div>'
+                    f'<div class="sub-box dto-box"><div class="sub-hdr">Query / Transfer DTOs</div><div class="swimlane-cards">{d_html}</div></div>'
+                    f'</div>'
+                )
+            else:
+                lane_body = f'<div class="swimlane-cards">{"".join(render_card(c, lane_key) for c in lane_items[:6])}</div>'
+        else:
+            lane_body = f'<div class="swimlane-cards">{"".join(render_card(c, lane_key) for c in lane_items[:6])}</div>'
         swimlane_blocks.append(
             f'<div class="swimlane {lane_css}">'
             f'<div class="swimlane-label" dir="ltr">{lane_title}</div>'
-            f'<div class="swimlane-cards">{cards_html}</div>'
+            f'{lane_body}'
             f'</div>'
         )
         if next_flow:
@@ -800,30 +821,33 @@ def main() -> int:
   <meta charset="UTF-8">
   <title>תרשימי ארכיטקטורה — תיק פרויקט .NET MAUI</title>
   <style>
+    @import url('https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=Fira+Code:wght@500;600;700&display=swap');
     * {{ box-sizing: border-box; }}
-    body {{ font-family: 'Segoe UI', Tahoma, sans-serif; background: #f8fafc; color: #0f172a; margin: 20px; }}
-    .card {{ width: 1360px; max-width: 100%; background: #ffffff; border: 2px solid #cbd5e1; border-radius: 14px; padding: 20px 24px; margin: 0 auto 24px auto; box-shadow: 0 4px 10px rgba(15,23,42,0.05); }}
-    h2 {{ color: #0c4a6e; margin: 0 0 14px 0; font-size: 19px; }}
-    .diagram-visual {{ background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px; }}
+    body {{ font-family: 'Assistant', 'Segoe UI', Tahoma, sans-serif; background: #ffffff; color: #0f172a; margin: 20px; }}
+    .card {{ width: 1360px; max-width: 100%; background: linear-gradient(180deg, #f8fafc 0%, #ffffff 100%); border: 2px solid #cbd5e1; border-radius: 18px; padding: 22px 26px; margin: 0 auto 24px auto; box-shadow: 0 4px 12px rgba(15,23,42,0.06); }}
+    h2 {{ color: #0c4a6e; margin: 0 0 16px 0; font-size: 24px; font-weight: 800; text-align: center; }}
+    .diagram-visual {{ background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 16px; }}
     /* Overview 4-layer + Side column */
-    .ov-layout {{ display: grid; grid-template-columns: 1fr 240px; gap: 16px; align-items: stretch; }}
-    .ov-main {{ display: flex; flex-direction: column; gap: 8px; }}
-    .ov-layer {{ border-radius: 10px; padding: 12px 14px; border: 2px solid; }}
-    .ov-views {{ background: #eef2ff; border-color: #6366f1; }}
-    .ov-viewmodels {{ background: #f5f3ff; border-color: #8b5cf6; }}
-    .ov-services {{ background: #f0fdfa; border-color: #14b8a6; }}
-    .ov-models {{ background: #eff6ff; border-color: #3b82f6; }}
-    .ov-layer-head {{ display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }}
-    .ov-tag {{ font-weight: 800; font-size: 13.5px; color: #0f172a; }}
-    .ov-sub {{ font-size: 11.5px; color: #475569; font-family: Consolas, monospace; direction: ltr; unicode-bidi: isolate; }}
-    .ov-pills {{ display: flex; flex-wrap: wrap; gap: 6px; }}
-    .ov-pill {{ font-family: Consolas, monospace; font-size: 11.5px; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: #ffffff; border: 1px solid #cbd5e1; color: #1e293b; direction: ltr; unicode-bidi: isolate; }}
+    .ov-layout {{ display: grid; grid-template-columns: 3.1fr 1.15fr; gap: 16px; align-items: stretch; }}
+    .ov-main {{ display: flex; flex-direction: column; gap: 9px; }}
+    .ov-layer {{ border-radius: 12px; padding: 12px 16px; border: 2px solid; display: flex; justify-content: space-between; align-items: center; gap: 14px; }}
+    .ov-views {{ background: #eef2ff; border-color: #818cf8; }}
+    .ov-viewmodels {{ background: #f5f3ff; border-color: #a78bfa; }}
+    .ov-services {{ background: #f0fdfa; border-color: #2dd4bf; }}
+    .ov-models {{ background: #eff6ff; border-color: #60a5fa; }}
+    .ov-layer-head {{ display: flex; flex-direction: column; gap: 2px; flex: 1; }}
+    .ov-tag {{ font-weight: 800; font-size: 15px; color: #0f172a; }}
+    .ov-sub {{ font-size: 12px; color: #475569; font-family: 'Fira Code', Consolas, monospace; direction: ltr; unicode-bidi: isolate; }}
+    .ov-pills {{ display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; max-width: 480px; }}
+    .ov-pill {{ font-family: 'Fira Code', Consolas, monospace; font-size: 11.5px; font-weight: 600; padding: 3px 9px; border-radius: 7px; background: #ffffff; border: 1px solid #cbd5e1; color: #0f172a; direction: ltr; unicode-bidi: isolate; }}
     .ov-side {{ display: flex; flex-direction: column; gap: 12px; }}
-    .ov-side-box {{ flex: 1; border-radius: 10px; padding: 14px; border: 2px dashed; display: flex; flex-direction: column; justify-content: center; }}
-    .ov-di {{ background: #f8fafc; border-color: #475569; }}
-    .ov-tests {{ background: #fefce8; border-color: #ca8a04; }}
-    .ov-side-title {{ font-weight: 800; font-size: 13.5px; color: #0f172a; margin-bottom: 6px; direction: ltr; unicode-bidi: isolate; }}
-    .ov-side-body {{ font-family: Consolas, monospace; font-size: 11.5px; color: #334155; line-height: 1.55; direction: ltr; unicode-bidi: isolate; }}
+    .ov-side-box {{ flex: 1; border-radius: 12px; padding: 14px; border: 2px solid; display: flex; flex-direction: column; justify-content: center; }}
+    .ov-di {{ background: #fffbeb; border-color: #f59e0b; }}
+    .ov-tests {{ background: #ecfdf5; border-color: #10b981; }}
+    .ov-side-title {{ font-weight: 800; font-size: 14.5px; color: #0f172a; margin-bottom: 6px; direction: ltr; unicode-bidi: isolate; }}
+    .ov-di .ov-side-title {{ color: #92400e; }}
+    .ov-tests .ov-side-title {{ color: #065f46; }}
+    .ov-side-body {{ font-family: 'Fira Code', Consolas, monospace; font-size: 11.5px; color: #334155; line-height: 1.55; direction: ltr; unicode-bidi: isolate; }}
     /* Flow bands */
     .flow-band {{ text-align: center; padding: 3px 8px; }}
     .flow-band-text {{ display: inline-block; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 999px; padding: 2px 12px; font-size: 11.5px; font-weight: 700; color: #334155; direction: ltr; unicode-bidi: isolate; }}
@@ -839,20 +863,32 @@ def main() -> int:
     .lane-mod {{ background: #eff6ff; border-color: #3b82f6; }}
     .swimlane-label {{ font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.4px; color: #1e293b; margin-bottom: 8px; direction: ltr; unicode-bidi: isolate; }}
     .swimlane-cards {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }}
-    .uml-card {{ background: #ffffff; border: 2px solid #94a3b8; border-radius: 8px; overflow: hidden; }}
-    .card-views {{ border-color: #4f46e5; }}
-    .card-views .uml-header {{ background: #e0e7ff; color: #312e81; }}
-    .card-viewmodels {{ border-color: #7c3aed; }}
-    .card-viewmodels .uml-header {{ background: #ede9fe; color: #4c1d95; }}
-    .card-services {{ border-color: #0d9488; }}
-    .card-services .uml-header {{ background: #ccfbf1; color: #134e4a; }}
-    .card-models {{ border-color: #2563eb; }}
-    .card-models .uml-header {{ background: #dbeafe; color: #1e3a8a; }}
-    .card-dto {{ border-color: #d97706; }}
-    .card-dto .uml-header {{ background: #fef3c7; color: #78350f; }}
-    .uml-header {{ padding: 6px 10px; border-bottom: 1px solid rgba(15,23,42,0.12); display: flex; justify-content: space-between; align-items: center; gap: 6px; }}
-    .uml-title {{ font-size: 12.5px; font-weight: 800; font-family: Consolas, monospace; }}
-    .uml-role-tag {{ font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 999px; background: rgba(255,255,255,0.75); color: #334155; border: 1px solid rgba(15,23,42,0.12); }}
+    .uml-card {{ background: #ffffff; border: 1.5px solid #94a3b8; border-radius: 10px; overflow: hidden; box-shadow: 0 2px 6px rgba(15,23,42,0.06); }}
+    .card-views {{ border-color: #818cf8; }}
+    .card-views .uml-header {{ background: linear-gradient(135deg, #4338ca, #6366f1); color: #ffffff; }}
+    .card-viewmodels {{ border-color: #a78bfa; }}
+    .card-viewmodels .uml-header {{ background: linear-gradient(135deg, #6d28d9, #8b5cf6); color: #ffffff; }}
+    .card-base {{ border-color: #7c3aed; }}
+    .card-base .uml-header {{ background: linear-gradient(135deg, #4c1d95, #6d28d9); color: #ffffff; }}
+    .card-iface {{ border-color: #2dd4bf; }}
+    .card-iface .uml-header {{ background: linear-gradient(135deg, #0f766e, #14b8a6); color: #ffffff; }}
+    .card-services {{ border-color: #14b8a6; }}
+    .card-services .uml-header {{ background: linear-gradient(135deg, #115e59, #0d9488); color: #ffffff; }}
+    .card-models {{ border-color: #60a5fa; }}
+    .card-models .uml-header {{ background: linear-gradient(135deg, #1d4ed8, #2563eb); color: #ffffff; }}
+    .card-dto {{ border-color: #f59e0b; }}
+    .card-dto .uml-header {{ background: linear-gradient(135deg, #b45309, #d97706); color: #ffffff; }}
+    .uml-header {{ padding: 6px 10px; display: flex; justify-content: space-between; align-items: center; gap: 6px; }}
+    .uml-title {{ font-size: 12.5px; font-weight: 800; font-family: 'Fira Code', Consolas, monospace; }}
+    .uml-role-tag {{ font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 999px; background: rgba(255,255,255,0.22); color: #ffffff; }}
+    .uml-member.tag {{ color: #0369a1; font-weight: 700; }}
+    .uml-member.cmd {{ color: #6d28d9; font-weight: 700; }}
+    .uml-member.mth {{ color: #0f766e; font-weight: 700; }}
+    .grid-data {{ display: grid; grid-template-columns: 4fr 3fr; gap: 12px; }}
+    .sub-box {{ background: rgba(255,255,255,0.7); border: 1.5px dashed #93c5fd; border-radius: 10px; padding: 8px; }}
+    .sub-box.dto-box {{ border-color: #fcd34d; background: #fffbeb; }}
+    .sub-hdr {{ font-size: 12px; font-weight: 800; color: #1e40af; margin-bottom: 6px; }}
+    .dto-box .sub-hdr {{ color: #92400e; }}
     /* Enriched Screen Flow Cards */
     .sf-cards-grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin-top: 6px; }}
     .sf-card {{ background: #ffffff; border: 2px solid #cbd5e1; border-radius: 12px; overflow: hidden; }}

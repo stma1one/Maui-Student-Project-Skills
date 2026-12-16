@@ -149,6 +149,7 @@ function Sync-ProjectScripts($TemplateScriptsDir, $CompanionScriptsDir, $Destina
     # Ensure canonical Python tools from companion skill are synced when upgrading or missing
     $toolMap = @{
         "generate_book_pdf.py" = "Generate-Learning-Book-Pdf.py"
+        "export_docs_pdfs.py" = "Export-Docs-Pdfs.py"
         "capture_mockup_blocks.py" = "Capture-Mockup-Blocks.py"
         "validate_learning_book.py" = "Validate-Learning-Book.py"
         "validate_bagrut_compliance.py" = "Validate-Bagrut-Compliance.py"

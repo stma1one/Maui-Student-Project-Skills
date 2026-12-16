@@ -80,6 +80,7 @@ It writes one overview image, one image per marked block, and a snapshot manifes
 Read the relevant bundled scripts only when generating artifacts:
 
 - `scripts/generate_book_pdf.py` compiles the Markdown book and guides.
+- `scripts/export_docs_pdfs.py` (`Scripts/Export-Docs-Pdfs.ps1/.sh/.py`) exports individual `Learning/Guides/*.md` chapters and standalone `Learning/Diagrams/*.html` diagrams into separate PDFs in `Docs/` with clickable relative `LINK_URI` links.
 - `scripts/validate_learning_book.py` validates the generated HTML and PDF.
 - `scripts/generate_architecture_diagrams.py` scans the project's C#/XAML files to generate `Learning/Diagrams/Screen-Flow.mmd`, `Learning/Diagrams/Architecture-UML.mmd`, `Learning/Diagrams/Architecture-ERD.mmd` (when SQLite/entity models exist), `Learning/Diagrams/Architecture-Diagram-Prompts.md`, `Learning/Diagrams/Architecture-Preview.html`, and publication-ready visual PNGs (`Learning/Images/Architecture-Overview.png`, `Screen-Flow.png`, `Architecture-UML.png`, and `Architecture-ERD.png`).
 - For core features requiring a step-by-step **Data Flow / Sequence Diagram** (`UI & Data` -> `Service / C#` -> `DB / External API`), use the 3-Lane Color-Coded Data Flow HTML template in `references/html-mockup-guide.md` (`Learning/Mockups/<Feature>-DataFlow.html` + `Capture-Mockup-Blocks.py --viewport-width 1120`).

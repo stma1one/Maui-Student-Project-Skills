@@ -429,6 +429,7 @@ New-Item -ItemType Directory -Path $targetScriptsDir -Force | Out-Null
 $skillScriptsDir = Join-Path $Root ".agents\skills\maui-step-guide-author\scripts"
 $toolMap = @{
     "generate_book_pdf.py" = "Generate-Learning-Book-Pdf.py"
+    "export_docs_pdfs.py" = "Export-Docs-Pdfs.py"
     "capture_mockup_blocks.py" = "Capture-Mockup-Blocks.py"
     "validate_learning_book.py" = "Validate-Learning-Book.py"
     "validate_bagrut_compliance.py" = "Validate-Bagrut-Compliance.py"

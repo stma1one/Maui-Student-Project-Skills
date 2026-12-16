@@ -197,6 +197,10 @@ def validate_shared_files(repo_root: Path) -> list[str]:
             "project-template/Scripts/Ensure-Test-Project.py",
         ),
         (
+            "companion-skills/maui-step-guide-author/skills/maui-step-guide-author/scripts/export_docs_pdfs.py",
+            "project-template/Scripts/Export-Docs-Pdfs.py",
+        ),
+        (
             "companion-skills/maui-step-guide-author/skills/maui-step-guide-author/scripts/validate_tests.py",
             "project-template/Scripts/Validate-Tests.py",
         ),
@@ -271,7 +275,7 @@ def validate_package_manifests(repo_root: Path) -> list[str]:
         errors.append("Missing CHANGELOG.md")
     else:
         cl_text = changelog_path.read_text(encoding="utf-8-sig")
-        for hist_ver in ("1.10.0", "1.9.3", "1.9.2", "1.9.1", "1.9.0", "1.8.1", "1.8.0", "1.7.0", "1.6.0", "1.5.9", "1.5.8", "1.5.7", "1.5.6", "1.5.5", "1.5.4", "1.5.3", "1.5.2", "1.5.1", "1.5.0", "1.4.1", "1.4.0", "1.3.0", "1.2.0"):
+        for hist_ver in ("1.11.0", "1.10.0", "1.9.3", "1.9.2", "1.9.1", "1.9.0", "1.8.1", "1.8.0", "1.7.0", "1.6.0", "1.5.9", "1.5.8", "1.5.7", "1.5.6", "1.5.5", "1.5.4", "1.5.3", "1.5.2", "1.5.1", "1.5.0", "1.4.1", "1.4.0", "1.3.0", "1.2.0"):
             if f"## [{hist_ver}]" not in cl_text:
                 errors.append(f"CHANGELOG.md is missing release heading '## [{hist_ver}]'.")
         if "Vanilla C# MVVM Policy" not in cl_text:
@@ -994,6 +998,38 @@ def validate_install_and_compliance_scripts(repo_root: Path) -> list[str]:
                 ):
                     if not (diag_eval_dir / expected_art).is_file():
                         errors.append(f"Generate-Architecture-Diagrams.py did not generate expected artifact: {expected_art}")
+
+            # 12d. Export-Docs-Pdfs.py cross-platform individual guide & HTML diagram PDF export regression test
+            exp_eval_dir = tmp_path / "export_v111_eval"
+            (exp_eval_dir / "Learning/Guides").mkdir(parents=True, exist_ok=True)
+            (exp_eval_dir / "Learning/Diagrams").mkdir(parents=True, exist_ok=True)
+            (exp_eval_dir / "SampleApp.csproj").write_text(
+                '<Project Sdk="Microsoft.NET.Sdk">\n  <PropertyGroup>\n    <TargetFrameworks>net10.0-android;net10.0-windows10.0.19041.0</TargetFrameworks>\n  </PropertyGroup>\n  <ItemGroup>\n    <PackageReference Include="sqlite-net-pcl" Version="1.9.172" />\n  </ItemGroup>\n</Project>\n',
+                encoding="utf-8",
+            )
+            (exp_eval_dir / "Learning/Guides/01-Sample-Guide.md").write_text(
+                "# מדריך לדוגמה\n\n"
+                "| שכבה | קובץ | קריאה |\n"
+                "| :--- | :--- | :--- |\n"
+                "| `Services` | `DataService.cs` | `builder.Services.AddSingleton<IDataService, DataService>();` |\n\n"
+                "```csharp\n// [NEW-START]\npublic Task SaveAsync() => Task.CompletedTask;\n// [NEW-END]\n```\n\n"
+                "```mermaid\nclassDiagram\n  class Sample\n```\n",
+                encoding="utf-8",
+            )
+            (exp_eval_dir / "Learning/Diagrams/Sample-Diagram.html").write_text(
+                '<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><title>Sample</title></head>'
+                '<body><div style="width:900px;height:400px;background:#f8fafc;border:1px solid #cbd5e1;padding:24px;"><h1>תרשים לדוגמה</h1></div></body></html>',
+                encoding="utf-8",
+            )
+            exp_py = repo_root / "project-template/Scripts/Export-Docs-Pdfs.py"
+            res_exp = subprocess.run([sys.executable, str(exp_py), "--project-root", str(exp_eval_dir)], capture_output=True, text=True)
+            if res_exp.returncode != 0:
+                errors.append(f"Export-Docs-Pdfs.py failed on sample project: {res_exp.stdout} {res_exp.stderr}")
+            else:
+                for expected_pdf in ("Docs/01-Sample-Guide.pdf", "Docs/Sample-Diagram.pdf"):
+                    pdf_p = exp_eval_dir / expected_pdf
+                    if not pdf_p.is_file() or pdf_p.stat().st_size < 1000:
+                        errors.append(f"Export-Docs-Pdfs.py did not produce valid PDF: {expected_pdf}")
 
         # 13. Install & Upgrade version-tracking regression test (.agents/skills/.installed-version + MAJOR warning)
         pkg_ver = (repo_root / "VERSION").read_text(encoding="utf-8-sig").strip()
