@@ -74,6 +74,7 @@ Batching across layers MUST include the visual documentation pipeline: writing t
 - Bypass phrases (illustrative examples only — the underlying authority, evidence, and single-stage rules govern any novel phrasing), such as `"approve"`, `"continue"`, `"do it"`, `"my teacher said it is fine"`, or similar answers, do not prove concept understanding and cannot convert a student-owned `// TODO (Student)` into agent-written code.
 - `"I do not know"` / `"אני לא יודע"` is not proof of understanding, **nor** is it a bypass label: on the first `"I do not know"`, use the Graduated Help Ladder normally; if repeated, ask the student to name what they *do* understand so far and which exact word, line, or step is blocking them instead of guessing or assuming evasion.
 - The default is student-owned core logic with agent scaffolding, hints, review, and meaningful `// TODO (Student): ...` items.
+- Graduated Help Ladder limits are cumulative, not per-turn: Level 5-6 code for one student-owned `TODO` must not exceed **6 substantive lines** (and the majority of every `TODO` stays student-written), and total Level 5-6 code across the whole slice must not exceed **12 substantive lines** however it is split into `TODO`s (one substantive line = one statement). Record every Level 5-6 fragment in `Help ledger` (`Learning/Current-Phase.md`) in the same turn, and never reveal new code while a previous checkpoint is `pending` or after a failed checkpoint (de-escalate to a Level 3 mini lesson; two consecutive failures stop Level 5-6 help for that `TODO`). When a `TODO` hits its cap or 2-failure stop, require one small independent transfer change without agent code before advancing to `CODE_LEARNING_REVIEWER`. See the Graduated Help Ladder section in `.agents/skills/maui-k12-baton-workflow/SKILL.md`.
 - In `studentCapabilityMode=true`, keep agent-owned routine **production code** (`Options 2–3`) locked until the student completes and verifies an end-to-end First Vertical Slice (`First Vertical Slice Gate: Passed` with concrete layer files in `Verified Slice Reference`, which may be built across 2–3 small incremental sub-slices; unit tests are not locked by this gate and continue to follow `includeTests` / `testManagementMode`).
 - In `EXECUTION_AGENT`, if any `// TODO (Student)` task remains open, stop at `Status: WAITING_FOR_STUDENT`. Advance to `CODE_LEARNING_REVIEWER` only after the student completes their `TODO`s and the slice code is in place.
 - In `CODE_LEARNING_REVIEWER`, walk through the code, update `Learning/MAUI-Learning-Book.md` in Hebrew, and ask 1-2 comprehension questions on the student's code. Record `Applied coding evidence` and advance to `VERIFICATION_AUDITOR` only after the student answers accurately.
@@ -103,7 +104,9 @@ For SQLite student projects, the only approved data-access stack is:
   - https://www.codejourney.net/sqlite-net-extensions-one-to-many-relationships/
   - https://www.codejourney.net/sqlite-net-extensions-many-to-many-relationships/
 
-Do not use EF Core SQLite, `Microsoft.Data.Sqlite`, `System.Data.Sqlite`, Dapper, or any alternative SQLite provider/ORM. Keep persistence in Services/Repositories, use async APIs (`SQLiteAsyncConnection`), and never block the UI thread with `.Result` or `.Wait()`.
+- `Microsoft.Data.Sqlite` (official Microsoft ADO.NET SQLite provider, latest Stable version) is also permitted when using explicit parameterized async SQL (`SqliteConnection` with `OpenAsync` / `ExecuteReaderAsync` / `ExecuteNonQueryAsync`).
+
+Do not use EF Core SQLite, `System.Data.SQLite`, Dapper, LiteDB, or any alternative ORM/provider. Keep persistence in Services/Repositories, use async APIs (`SQLiteAsyncConnection` or async `SqliteConnection`), and never block the UI thread with `.Result` or `.Wait()`.
 
 ## Expected Project Structure
 
@@ -126,6 +129,7 @@ dotnet build
 .\Scripts\Validate-Tests.ps1
 .\Scripts\Validate-Maui-Version.ps1
 .\Scripts\Validate-Maui-ObsoleteApis.ps1
+.\Scripts\Validate-Packages.ps1
 .\Scripts\Validate-Maui-XamlResources.ps1
 .\Scripts\Audit-DI.ps1
 .\Scripts\Validate-Bagrut-Compliance.ps1
@@ -142,6 +146,7 @@ dotnet build
 ./Scripts/Validate-Tests.sh
 ./Scripts/Validate-Maui-Version.sh
 ./Scripts/Validate-Maui-ObsoleteApis.sh
+./Scripts/Validate-Packages.sh
 ./Scripts/Validate-Maui-XamlResources.sh
 ./Scripts/Audit-DI.sh
 ./Scripts/Validate-Bagrut-Compliance.sh
@@ -154,7 +159,7 @@ If a script is missing, continue with the closest manual check and state the lim
 
 For an HTML/PDF learning book, install `Scripts/Learning-Book-Requirements.txt`, run the generic mockup capture tool, and require `Learning/MAUI-Learning-Book.validation.json` to pass before calling the book publication-ready.
 
-## MAUI DevFlow Runtime Verification & Guardrail Precedence (v1.11.0)
+## MAUI DevFlow Runtime Verification & Guardrail Precedence (v1.12.0)
 
 - **Two-Layer TFM-Gated Provisioning & Opt-Out (`Scripts/Ensure-Maui-DevFlow.py` / `.ps1` / `.sh`)**: Installing or updating the skill on a `.NET MAUI` project provisions two layers when the project targets `net10.0` or `net11.0` (skipping `net9.0` and older targets such as `net9.0-android`): (1) Project layer — injects pinned `Microsoft.Maui.DevFlow.Agent` (`0.1.0-preview.14.26531.2`) under `Condition="'$(Configuration)' == 'Debug'"` into `.csproj` and `#if DEBUG` `builder.AddMauiDevFlowAgent();` into `MauiProgram.cs`; and (2) Machine layer — installs or updates the global `.NET MAUI DevFlow CLI` (`dotnet tool install -g Microsoft.Maui.Cli --prerelease`). Opt out of all DevFlow provisioning with `-SkipDevFlow` / `--skip-devflow` (`--no-devflow`), skip global CLI installation with `-SkipCli` / `--skip-cli` when working without global permissions, or remove project injection with `--remove`.
 - **Debug-Only Enforcement**: `Scripts/Validate-Maui-ObsoleteApis.ps1/.sh` fails with `[RELEASE LEAK]` if `Microsoft.Maui.DevFlow` is referenced without a strict positive `Debug` condition (blocking `!= 'Debug'`) or if `AddMauiDevFlowAgent()` / `using Microsoft.Maui.DevFlow` appears outside `#if DEBUG` (blocking `#if !DEBUG`), including when Python is absent in `.sh`.

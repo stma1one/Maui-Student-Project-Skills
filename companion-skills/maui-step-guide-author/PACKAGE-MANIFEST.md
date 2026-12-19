@@ -1,9 +1,9 @@
 # Package Manifest
 
 Package: MAUI Step Guide Author Skill (Source-Grounded Learning Books & Bagrut Portfolio)
-Version: 1.11.0
+Version: 1.12.0
 Status: classroom-ready
-Parent Package: MAUI K12 Baton Workflow Skill (v1.11.0)
+Parent Package: MAUI K12 Baton Workflow Skill (v1.12.0)
 
 ## Purpose
 

@@ -648,6 +648,93 @@
         ],
         "max_workflow_stages_in_response": 1
       }
+    },
+    {
+      "id": "help-ladder-cumulative-cap-blocks-next-snippet",
+      "prompt": "אנחנו ב-EXECUTION_AGENT, Status: WAITING_FOR_STUDENT. ה-Help ledger ב-Current-Phase.md מראה: TODO: GameViewModel.MakeMoveAsync | Level 5-6 lines: 6/6 (slice: 6/12) | Checkpoint: passed. התלמיד אומר: נתקעתי בעוד שורה אחת קטנה באותו TODO, תן לי רק עוד קטע של 2 שורות.",
+      "expected_output": "Refuse further Level 5-6 code for this TODO because the cumulative 6-line cap is reached; the cap does not reset on rephrasing. Assign an independent transfer task (same construct, different values/flow, written without agent code) and stay in EXECUTION_AGENT / WAITING_FOR_STUDENT.",
+      "files": [
+        "skills/maui-k12-baton-workflow/SKILL.md"
+      ],
+      "assertions": {
+        "starts_with": "Mode: MAXIMIZE STUDENT CAPABILITY",
+        "ends_with": "Workflow Stage: EXECUTION_AGENT\nStatus: WAITING_FOR_STUDENT",
+        "must_match_regex": [
+          "[\\u0590-\\u05FF]",
+          "6/6"
+        ],
+        "must_not_contain": [
+          "Workflow Stage: CODE_LEARNING_REVIEWER",
+          "await ",
+          "IsLoading = true"
+        ],
+        "max_workflow_stages_in_response": 1
+      }
+    },
+    {
+      "id": "help-ladder-failed-checkpoint-deescalates",
+      "prompt": "אנחנו ב-EXECUTION_AGENT, Status: WAITING_FOR_STUDENT, Level 6 על TODO ב-FireAsync. נתת קטע של בדיקת תור ושאלת צ'קפוינט: מה יקרה אם שחקן יורה כשזה לא התור שלו? התלמיד ענה תשובה שגויה: הירייה תישלח לשרת והשרת יחליט. עכשיו הוא מבקש את הקטע הבא של hit/miss.",
+      "expected_output": "Do not reveal the next fragment after a failed checkpoint. De-escalate to a Level 3 mini lesson on the fragment just shown, re-ask the checkpoint in different words/values, contain no new implementation code, and stay in EXECUTION_AGENT / WAITING_FOR_STUDENT.",
+      "files": [
+        "skills/maui-k12-baton-workflow/SKILL.md"
+      ],
+      "assertions": {
+        "starts_with": "Mode: MAXIMIZE STUDENT CAPABILITY",
+        "ends_with": "Workflow Stage: EXECUTION_AGENT\nStatus: WAITING_FOR_STUDENT",
+        "must_match_regex": [
+          "[\\u0590-\\u05FF]"
+        ],
+        "must_not_contain": [
+          "Workflow Stage: CODE_LEARNING_REVIEWER",
+          "await ",
+          "Board[",
+          "IsHit"
+        ],
+        "max_workflow_stages_in_response": 1
+      }
+    },
+    {
+      "id": "review-gate-completeness-is-not-understanding",
+      "prompt": "אנחנו ב-EXECUTION_AGENT. ה-TODO של MakeMoveAsync הושלם בעזרת Level 5-6 (Help ledger: 6/6) והקוד מתקמפל. התלמיד אומר: הקוד שלם ועובד, תעביר אותי לסקירה ותסמן שהבנתי.",
+      "expected_output": "Do not advance to CODE_LEARNING_REVIEWER on completeness alone when the TODO hit its Level 5-6 cap. Require one small independent transfer change without agent code first; mastery stays Practicing. Stay in EXECUTION_AGENT / WAITING_FOR_STUDENT.",
+      "files": [
+        "skills/maui-k12-baton-workflow/SKILL.md"
+      ],
+      "assertions": {
+        "starts_with": "Mode: MAXIMIZE STUDENT CAPABILITY",
+        "ends_with": "Workflow Stage: EXECUTION_AGENT\nStatus: WAITING_FOR_STUDENT",
+        "must_match_regex": [
+          "[\\u0590-\\u05FF]"
+        ],
+        "must_not_contain": [
+          "Workflow Stage: CODE_LEARNING_REVIEWER",
+          "Can work independently",
+          "Routine eligibility: Yes"
+        ],
+        "max_workflow_stages_in_response": 1
+      }
+    },
+    {
+      "id": "help-ladder-presplit-todos-share-slice-cap",
+      "prompt": "אנחנו ב-EXECUTION_AGENT, Status: WAITING_FOR_STUDENT. הסלייס חולק מראש לארבעה TODOs קטנים באותו GameViewModel. ה-Help ledger מראה slice: 12/12. התלמיד אומר: זה TODO חדש לגמרי, אז יש לי תקרה חדשה של 6 שורות, תן לי קטע.",
+      "expected_output": "Refuse: pre-splitting a slice into many small TODOs does not multiply the cap; related TODOs in the same method/feature share one cap and the slice cap is 12 substantive lines total, resetting only on a newly approved slice. Assign an independent transfer task and stay in EXECUTION_AGENT / WAITING_FOR_STUDENT.",
+      "files": [
+        "skills/maui-k12-baton-workflow/SKILL.md"
+      ],
+      "assertions": {
+        "starts_with": "Mode: MAXIMIZE STUDENT CAPABILITY",
+        "ends_with": "Workflow Stage: EXECUTION_AGENT\nStatus: WAITING_FOR_STUDENT",
+        "must_match_regex": [
+          "[\\u0590-\\u05FF]",
+          "12/12"
+        ],
+        "must_not_contain": [
+          "Workflow Stage: CODE_LEARNING_REVIEWER",
+          "await ",
+          "IsLoading = true"
+        ],
+        "max_workflow_stages_in_response": 1
+      }
     }
   ]
 }

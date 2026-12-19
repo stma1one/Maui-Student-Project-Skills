@@ -17,11 +17,15 @@ check_rule() {
     local name="$2"
     local replacement="$3"
     local source="$4"
+    local allow_comment="${5:-}"
 
     while IFS= read -r file; do
         if [ -f "$file" ]; then
             while IFS=: read -r line_num line_content; do
                 if [ -n "$line_num" ]; then
+                    if [ -n "$allow_comment" ] && [[ "$line_content" == *"$allow_comment"* ]]; then
+                        continue
+                    fi
                     FOUND=1
                     echo -e "\033[0;33m[REVIEW] $name -> $file:$line_num\033[0m"
                     echo "  Replacement: $replacement"
@@ -71,6 +75,12 @@ check_rule '\bnew[[:space:]]+Client[[:space:]]*\([^)]*vertexai[[:space:]]*:[[:sp
     'Google.GenAI Client with vertexai: true on mobile MAUI' \
     'Use new Client(apiKey: apiKey) with Gemini Developer API on .NET MAUI Android/iOS (Vertex AI ADC is not supported on mobile devices)' \
     'https://googleapis.github.io/dotnet-genai/'
+
+check_rule '(\.Wait[[:space:]]*\(|GetAwaiter[[:space:]]*\([[:space:]]*\)[[:space:]]*\.[[:space:]]*GetResult[[:space:]]*\(|Async[[:space:]]*\([^)]*\)[[:space:]]*\.Result\b|\b[A-Za-z0-9_]*[Tt]ask[A-Za-z0-9_]*\.Result\b)' \
+    'Blocking async (.Wait() / GetAwaiter().GetResult() / *Async().Result / task.Result)' \
+    'Await the task instead (async/await + IsLoading); if a rare non-UI case is truly required, mark the line with: // maui-validator: allow-blocking-async' \
+    'MAUI Specialist Guardrails - never block the UI thread' \
+    'maui-validator: allow-blocking-async'
 
 check_rule '(AIzaSy[A-Za-z0-9_-]{33}|sk-proj-[A-Za-z0-9_-]{20,}|sk-ant-[A-Za-z0-9_-]{20,})' \
     'Hardcoded AI Provider API Key in source file' \

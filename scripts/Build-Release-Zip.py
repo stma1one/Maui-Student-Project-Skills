@@ -21,7 +21,7 @@ import zipfile
 from pathlib import Path
 
 CHANGELOG_HEADING_RE = re.compile(r"^## \[(\d+\.\d+\.\d+)\](?:\s*-\s*\d{4}-\d{2}-\d{2})?\s*$", re.MULTILINE)
-EXCLUDED_DIRS = {".git", "dist", "__pycache__", ".venv", "venv", "evals"}
+EXCLUDED_DIRS = {".git", "dist", "__pycache__", ".venv", "venv", "evals", "tests"}
 EXCLUDED_FILENAMES = {".DS_Store", "Thumbs.db", "desktop.ini"}
 EXCLUDED_SUFFIXES = {".pyc", ".pyo", ".zip"}
 

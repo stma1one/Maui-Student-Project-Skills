@@ -6,6 +6,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [1.12.0] - 2026-12-18
+
+### Added
+- **Cumulative Help Cap & Checkpoint Correctness Gate (`skills/maui-k12-baton-workflow/SKILL.md`, `project-template/AGENTS.md`, `Current-Phase.md`, `Setup-Skills.ps1/.sh`):**
+  - Enforced a simple cumulative Level 5–6 cap of **6 substantive lines per student-owned `TODO`** and **12 substantive lines per slice** (one statement = one substantive line; does not reset on rephrasing, new chat, or pre-splitting into small `TODO`s; slice cap resets only on a newly approved slice in `PLAN_CONFIRMATION`).
+  - Added `Help ledger` tracking in `Learning/Current-Phase.md` (`TODO | Level 5-6 lines: N/6 (slice: M/12) | Checkpoint: pending/passed/failed`) and blocked revealing new fragments while a previous checkpoint is `pending`.
+  - Restricted the 2-attempt automatic escalation exit rule strictly to **Levels 1–4**: at Levels 5–6, a failed/vague checkpoint answer de-escalates to a **Level 3** mini lesson (no new code); two consecutive failures stop Level 5–6 help for that `TODO` and require an unrelated-domain worked example + independent transfer task.
+  - Added a **Transfer Gate** for `TODO`s that hit their Level 5–6 cap or triggered a 2-failure stop (requiring one small independent transfer change before advancing to `CODE_LEARNING_REVIEWER`), plus 4 new deterministic evals (`44/44` total) and 30 live adversarial test scenarios in `tests/adversarial-scenarios.json` (excluded from student/teacher release ZIPs).
+- **Approved-Stack NuGet Validator (`Scripts/Validate-Packages.py`, `.ps1`, `.sh`):** Static check over all `.csproj` and `Directory.Packages.props` files rejecting disallowed data-access packages (EF Core, Dapper, LiteDB, `System.Data.SQLite`, Realm, MongoDB, NHibernate, OrmLite, `linq2db`) and rejecting `CommunityToolkit.Mvvm` when `WeakReferenceMessenger` is not used in the project (while permitting `sqlite-net-pcl`, `SQLiteNetExtensions`, `Microsoft.Data.Sqlite`, `CommunityToolkit.Maui`, and `CommunityToolkit.Mvvm` when used for `WeakReferenceMessenger`).
+- **Blocking Async Detection (`Validate-Maui-ObsoleteApis.ps1/.sh`):** Flags `.Wait()`, `GetAwaiter().GetResult()`, `*Async().Result`, and `task.Result` with a rule-scoped opt-out (`// maui-validator: allow-blocking-async`) that never bypasses API-key or MVVM checks.
+- **Bagrut Declaration Cross-Check (`Validate-Bagrut-Compliance.py` & companion copy):** Cross-checks every `IMPLEMENTED` entry against existing project files/classes and validates `DB-Local` (`sqlite-net-pcl` / `Microsoft.Data.Sqlite`) and `DB-Remote-Sync` (`Firestore` / `Firebase` / `HttpClient` / `SignalR` / `Supabase` / `Appwrite`) markers (warning in progress mode, error in `--submission-ready`).
+
+### Changed
+- **Approved SQLite Policy (`maui-specialist-guardrails.md`, `project-template/AGENTS.md`, `CLAUDE.md`):** Explicitly allowed **`Microsoft.Data.Sqlite`** (official Microsoft ADO.NET SQLite provider with async parameterized queries) alongside `sqlite-net-pcl` (+ additive `SQLiteNetExtensions`).
+- **Release ZIP Exclusions (`scripts/Build-Release-Zip.py`):** Excluded `tests/` (including `tests/adversarial-scenarios.json` and `tests/upgrade/`) from student/teacher release archives.
+
+### Teacher Upgrade Action
+- Run `Install-Skill.ps1 -Target Project -ProjectPath <path> -Upgrade` (or `Install-Skill.sh Project <path> --upgrade`) to add `Scripts/Validate-Packages.ps1/.sh/.py`, refresh `SKILL.md` and validators, and merge `AGENTS.md.new` if desired. Existing student `Learning/Current-Phase.md` files are preserved.
+
+---
+
 ## [1.11.0] - 2026-12-16
 
 ### Added

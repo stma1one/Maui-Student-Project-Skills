@@ -73,6 +73,7 @@ Practice offer:
 Test plan and coverage:
 Agent-owned changes:
 Student-owned tasks:
+Help ledger: (per TODO: Level 5-6 lines N/6, slice M/12, checkpoint pending/passed/failed)
 Verification:
 Completion criteria:
 Next-slice focus:

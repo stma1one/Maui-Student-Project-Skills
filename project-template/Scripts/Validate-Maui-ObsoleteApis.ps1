@@ -59,6 +59,13 @@ $rules = @(
         Source = 'https://googleapis.github.io/dotnet-genai/'
     },
     @{
+        Pattern = '(\.Wait\s*\(|GetAwaiter\s*\(\s*\)\s*\.\s*GetResult\s*\(|Async\s*\([^)]*\)\s*\.Result\b|\b[A-Za-z0-9_]*[Tt]ask\w*\.Result\b)'
+        Name = 'Blocking async (.Wait() / GetAwaiter().GetResult() / *Async().Result / task.Result)'
+        Replacement = 'Await the task instead (async/await + IsLoading); if a rare non-UI case is truly required, mark the line with: // maui-validator: allow-blocking-async'
+        Source = 'MAUI Specialist Guardrails - never block the UI thread'
+        AllowComment = 'maui-validator: allow-blocking-async'
+    },
+    @{
         Pattern = '(AIzaSy[A-Za-z0-9_-]{33}|sk-proj-[A-Za-z0-9_-]{20,}|sk-ant-[A-Za-z0-9_-]{20,})'
         Name = 'Hardcoded AI Provider API Key in source file'
         Replacement = 'Load the API key from SecureStorage, user settings, or an uncommitted local configuration file'
@@ -69,8 +76,13 @@ $rules = @(
 $found = $false
 
 foreach ($rule in $rules) {
+    $allowComment = $rule['AllowComment']
     foreach ($file in $files) {
-        foreach ($match in Select-String -Path $file.FullName -Pattern $rule.Pattern) {
+        $matches = Select-String -Path $file.FullName -Pattern $rule.Pattern
+        if ($allowComment) {
+            $matches = $matches | Where-Object { $_.Line -notmatch [regex]::Escape($allowComment) }
+        }
+        foreach ($match in $matches) {
             $found = $true
             Write-Host "[REVIEW] $($rule.Name) -> $($file.FullName):$($match.LineNumber)" -ForegroundColor Yellow
             Write-Host "  Replacement: $($rule.Replacement)"

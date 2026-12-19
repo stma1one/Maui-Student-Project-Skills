@@ -107,8 +107,9 @@ For any student project that persists data in SQLite, use only:
    - One-to-many: https://www.codejourney.net/sqlite-net-extensions-one-to-many-relationships/
    - Many-to-many: https://www.codejourney.net/sqlite-net-extensions-many-to-many-relationships/
    - Note: You may also manage 1:N foreign-key queries explicitly using `SQLiteAsyncConnection.Table<T>().Where(...)` in the Service layer so students clearly see how foreign keys work.
+3. **`Microsoft.Data.Sqlite`** (official Microsoft ADO.NET SQLite provider, latest Stable version) is also permitted when a student/teacher prefers explicit parameterized SQL queries (`SqliteConnection` with `OpenAsync` / `ExecuteReaderAsync` / `ExecuteNonQueryAsync`).
 
-Do not use or add Entity Framework Core SQLite (`Microsoft.EntityFrameworkCore.Sqlite`), `Microsoft.Data.Sqlite`, `System.Data.Sqlite`, Dapper, LiteDB, or any other ORM/provider. Do not replace `sqlite-net-pcl` with `SQLiteNetExtensions`; the extension packages are strictly additive.
+Do not use or add Entity Framework Core SQLite (`Microsoft.EntityFrameworkCore.Sqlite`), `System.Data.SQLite`, Dapper, LiteDB, Realm, MongoDB drivers, NHibernate, ServiceStack.OrmLite, `linq2db`, or any other ORM/provider. Do not replace `sqlite-net-pcl` with `SQLiteNetExtensions`; the extension packages are strictly additive.
 
 Implementation rules:
 - Keep database operations in a Service/Repository, never in a View or ViewModel.
@@ -243,6 +244,7 @@ dotnet build
 .\Scripts\Validate-Tests.ps1
 .\Scripts\Validate-Maui-Version.ps1
 .\Scripts\Validate-Maui-ObsoleteApis.ps1
+.\Scripts\Validate-Packages.ps1
 .\Scripts\Validate-Maui-XamlResources.ps1
 .\Scripts\Audit-DI.ps1
 .\Scripts\Validate-Bagrut-Compliance.ps1
@@ -258,6 +260,7 @@ dotnet build
 ./Scripts/Validate-Tests.sh
 ./Scripts/Validate-Maui-Version.sh
 ./Scripts/Validate-Maui-ObsoleteApis.sh
+./Scripts/Validate-Packages.sh
 ./Scripts/Validate-Maui-XamlResources.sh
 ./Scripts/Audit-DI.sh
 ./Scripts/Validate-Bagrut-Compliance.sh

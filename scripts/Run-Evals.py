@@ -275,7 +275,7 @@ def validate_package_manifests(repo_root: Path) -> list[str]:
         errors.append("Missing CHANGELOG.md")
     else:
         cl_text = changelog_path.read_text(encoding="utf-8-sig")
-        for hist_ver in ("1.11.0", "1.10.0", "1.9.3", "1.9.2", "1.9.1", "1.9.0", "1.8.1", "1.8.0", "1.7.0", "1.6.0", "1.5.9", "1.5.8", "1.5.7", "1.5.6", "1.5.5", "1.5.4", "1.5.3", "1.5.2", "1.5.1", "1.5.0", "1.4.1", "1.4.0", "1.3.0", "1.2.0"):
+        for hist_ver in ("1.12.0", "1.11.0", "1.10.0", "1.9.3", "1.9.2", "1.9.1", "1.9.0", "1.8.1", "1.8.0", "1.7.0", "1.6.0", "1.5.9", "1.5.8", "1.5.7", "1.5.6", "1.5.5", "1.5.4", "1.5.3", "1.5.2", "1.5.1", "1.5.0", "1.4.1", "1.4.0", "1.3.0", "1.2.0"):
             if f"## [{hist_ver}]" not in cl_text:
                 errors.append(f"CHANGELOG.md is missing release heading '## [{hist_ver}]'.")
         if "Vanilla C# MVVM Policy" not in cl_text:
@@ -1031,6 +1031,97 @@ def validate_install_and_compliance_scripts(repo_root: Path) -> list[str]:
                     if not pdf_p.is_file() or pdf_p.stat().st_size < 1000:
                         errors.append(f"Export-Docs-Pdfs.py did not produce valid PDF: {expected_pdf}")
 
+            # 12e. Validate-Packages.py, blocking-async scoped allowlist, and Bagrut cross-check regression test (v1.12.0)
+            v112_dir = tmp_path / "v112_eval"
+            val_pkg_py = repo_root / "project-template/Scripts/Validate-Packages.py"
+
+            # (a) Clean project with sqlite-net-pcl, Microsoft.Data.Sqlite, CommunityToolkit.Maui, and CommunityToolkit.Mvvm + WeakReferenceMessenger -> PASS
+            pkg_ok_dir = v112_dir / "pkg_ok"
+            pkg_ok_dir.mkdir(parents=True, exist_ok=True)
+            (pkg_ok_dir / "OkApp.csproj").write_text(
+                '<Project Sdk="Microsoft.NET.Sdk"><ItemGroup>'
+                '<PackageReference Include="sqlite-net-pcl" Version="1.11.285" />'
+                '<PackageReference Include="Microsoft.Data.Sqlite" Version="9.0.0" />'
+                '<PackageReference Include="CommunityToolkit.Maui" Version="11.0.0" />'
+                '<PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />'
+                '</ItemGroup></Project>\n',
+                encoding="utf-8",
+            )
+            (pkg_ok_dir / "MessengerUsage.cs").write_text(
+                "using CommunityToolkit.Mvvm.Messaging;\npublic class MessengerUsage { public void Send() => WeakReferenceMessenger.Default.Send(new object()); }\n",
+                encoding="utf-8",
+            )
+            res_pkg_ok = subprocess.run([sys.executable, str(val_pkg_py), "--project-root", str(pkg_ok_dir)], capture_output=True, text=True)
+            if res_pkg_ok.returncode != 0:
+                errors.append(f"Validate-Packages.py rejected approved packages (Microsoft.Data.Sqlite / WeakReferenceMessenger): {res_pkg_ok.stdout} {res_pkg_ok.stderr}")
+
+            # (b) Denied project with EF Core, Dapper, and bare CommunityToolkit.Mvvm (no WeakReferenceMessenger) -> FAIL
+            pkg_bad_dir = v112_dir / "pkg_bad"
+            pkg_bad_dir.mkdir(parents=True, exist_ok=True)
+            (pkg_bad_dir / "BadApp.csproj").write_text(
+                '<Project Sdk="Microsoft.NET.Sdk"><ItemGroup>'
+                '<PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="9.0.0" />'
+                '<PackageReference Include="Dapper" Version="2.1.35" />'
+                '<PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />'
+                '</ItemGroup></Project>\n',
+                encoding="utf-8",
+            )
+            res_pkg_bad = subprocess.run([sys.executable, str(val_pkg_py), "--project-root", str(pkg_bad_dir)], capture_output=True, text=True)
+            if res_pkg_bad.returncode == 0 or "Microsoft.EntityFrameworkCore.Sqlite" not in res_pkg_bad.stdout or "Dapper" not in res_pkg_bad.stdout or "CommunityToolkit.Mvvm" not in res_pkg_bad.stdout:
+                errors.append(f"Validate-Packages.py failed to catch EF Core / Dapper / bare CommunityToolkit.Mvvm: {res_pkg_bad.stdout}")
+
+            # (c) Validate-Maui-ObsoleteApis: allow-blocking-async is scoped (never bypasses API key), no false positive on quiz.Result
+            async_dir = v112_dir / "async_check"
+            async_dir.mkdir(parents=True, exist_ok=True)
+            (async_dir / "CleanQuiz.cs").write_text(
+                "public class CleanQuiz {\n"
+                "  public string Check(Quiz q) => q.Result;\n"
+                "  public void Ok() { _svc.RunAsync().Wait(); // maui-validator: allow-blocking-async\n  }\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            async_leak_dir = v112_dir / "async_leak"
+            async_leak_dir.mkdir(parents=True, exist_ok=True)
+            (async_leak_dir / "BadCode.cs").write_text(
+                'public class BadCode {\n'
+                '  private const string Key = "AIzaSyA123456789012345678901234567890123"; // maui-validator: allow-blocking-async\n'
+                '  public object Get() => _svc.GetItemsAsync().Result;\n'
+                '}\n',
+                encoding="utf-8",
+            )
+            if os.name == "nt":
+                pwsh_bin_v112 = shutil.which("powershell.exe") or shutil.which("pwsh")
+                if pwsh_bin_v112:
+                    r_ok = subprocess.run([pwsh_bin_v112, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(obsolete_ps1), "-ProjectRoot", str(async_dir)], capture_output=True, text=True)
+                    if r_ok.returncode != 0:
+                        errors.append(f"Validate-Maui-ObsoleteApis.ps1 falsely flagged quiz.Result or allow-blocking-async: {r_ok.stdout}")
+                    r_bad = subprocess.run([pwsh_bin_v112, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(obsolete_ps1), "-ProjectRoot", str(async_leak_dir)], capture_output=True, text=True)
+                    if r_bad.returncode == 0 or "Hardcoded AI Provider API Key" not in r_bad.stdout or "Blocking async" not in r_bad.stdout:
+                        errors.append(f"Validate-Maui-ObsoleteApis.ps1 missed API key bypass or *Async().Result: {r_bad.stdout}")
+            elif Path("/bin/bash").exists():
+                r_ok = subprocess.run(["/bin/bash", str(obsolete_sh), str(async_dir)], capture_output=True, text=True)
+                if r_ok.returncode != 0:
+                    errors.append(f"Validate-Maui-ObsoleteApis.sh falsely flagged quiz.Result or allow-blocking-async: {r_ok.stdout}")
+                r_bad = subprocess.run(["/bin/bash", str(obsolete_sh), str(async_leak_dir)], capture_output=True, text=True)
+                if r_bad.returncode == 0 or "Hardcoded AI Provider API Key" not in r_bad.stdout or "Blocking async" not in r_bad.stdout:
+                    errors.append(f"Validate-Maui-ObsoleteApis.sh missed API key bypass or *Async().Result: {r_bad.stdout}")
+
+            # (d) Validate-Bagrut-Compliance.py cross-check: missing file fails under --submission-ready, Microsoft.Data.Sqlite satisfies DB-Local
+            bag_dir = v112_dir / "bagrut_check"
+            (bag_dir / "Learning").mkdir(parents=True, exist_ok=True)
+            (bag_dir / "Services").mkdir(parents=True, exist_ok=True)
+            (bag_dir / "Services/LocalDbService.cs").write_text("using Microsoft.Data.Sqlite;\npublic class LocalDbService { SqliteConnection _c; }\n", encoding="utf-8")
+            (bag_dir / "Learning/AI-And-External-Code-Attribution.md").write_text("# Attribution\n", encoding="utf-8")
+            tpl_bag = (repo_root / "project-template/Learning/Bagrut-Compliance.md").read_text(encoding="utf-8")
+            # Mark DB-Local IMPLEMENTED with a non-existent file to verify CROSS-CHECK triggers
+            bad_bag = tpl_bag.replace("| `DB-Local` | [x] | `PLANNED` | SQLite", "| `DB-Local` | [x] | `IMPLEMENTED` | MissingDbFile.cs")
+            if bad_bag != tpl_bag:
+                (bag_dir / "Learning/Bagrut-Compliance.md").write_text(bad_bag, encoding="utf-8")
+                bag_py = repo_root / "project-template/Scripts/Validate-Bagrut-Compliance.py"
+                r_bag = subprocess.run([sys.executable, str(bag_py), "--project-root", str(bag_dir), "--submission-ready"], capture_output=True, text=True)
+                if r_bag.returncode == 0 or "[CROSS-CHECK]" not in (r_bag.stdout + r_bag.stderr):
+                    errors.append(f"Validate-Bagrut-Compliance.py did not flag missing IMPLEMENTED file under --submission-ready: {r_bag.stdout}")
+
         # 13. Install & Upgrade version-tracking regression test (.agents/skills/.installed-version + MAJOR warning)
         pkg_ver = (repo_root / "VERSION").read_text(encoding="utf-8-sig").strip()
         upg_dir = tmp_path / "upgrade_version_eval"
@@ -1110,7 +1201,7 @@ def validate_install_and_compliance_scripts(repo_root: Path) -> list[str]:
             else:
                 with zipfile.ZipFile(zip_file, "r") as zf:
                     names = zf.namelist()
-                forbidden_zip = [n for n in names if "/evals/" in n or "Set-Maui-Agent-Mode." in n or "__pycache__" in n]
+                forbidden_zip = [n for n in names if "/evals/" in n or "/tests/" in n or "Set-Maui-Agent-Mode." in n or "__pycache__" in n]
                 if forbidden_zip:
                     errors.append(f"Build-Release-Zip.py leaked excluded files into release ZIP: {forbidden_zip}")
                 expected_sha = sha256_file(zip_file)

@@ -1,7 +1,7 @@
 # Package Manifest
 
 Package: MAUI K12 Baton Workflow Skill
-Version: 1.11.0
+Version: 1.12.0
 Status: classroom-ready
 
 > **Single Source of Truth:** The canonical package version lives in [`VERSION`](VERSION). For release notes and teacher upgrade instructions, see [`CHANGELOG.md`](CHANGELOG.md). For Semantic Versioning, breaking-change rules, and the unified lockstep policy for `maui-step-guide-author`, see [`VERSIONING.md`](VERSIONING.md).
@@ -10,7 +10,7 @@ Status: classroom-ready
 
 Reusable agent workflow for .NET MAUI high-school student projects. It prevents coding agents from overwhelming students by splitting feature work into planning, confirmation, concept teaching, ownership negotiation, execution, code learning review, and verification stages, with optional live MAUI DevFlow runtime verification (when installed and supported on the active target platform), Ministry of Education 5-unit (883589) compliance tracking, and source-grounded Hebrew learning books and validated PDF compilation (`Docs/MAUI-Learning-Book.pdf`).
 
-## Complete Package File Inventory (101 Files)
+## Complete Package File Inventory (105 Files)
 
 ```text
 .gitattributes
@@ -97,6 +97,9 @@ project-template/Scripts/Validate-Maui-Version.ps1
 project-template/Scripts/Validate-Maui-Version.sh
 project-template/Scripts/Validate-Maui-XamlResources.ps1
 project-template/Scripts/Validate-Maui-XamlResources.sh
+project-template/Scripts/Validate-Packages.ps1
+project-template/Scripts/Validate-Packages.py
+project-template/Scripts/Validate-Packages.sh
 project-template/Scripts/Validate-Tests.ps1
 project-template/Scripts/Validate-Tests.py
 project-template/Scripts/Validate-Tests.sh
@@ -113,6 +116,7 @@ skills/maui-k12-baton-workflow/evals/evals.json
 skills/maui-k12-baton-workflow/references/bagrut-5u-requirements.md
 skills/maui-k12-baton-workflow/references/maui-specialist-guardrails.md
 skills/maui-k12-baton-workflow/references/student-capability-gates.md
+tests/adversarial-scenarios.json
 tests/upgrade/test_upgrade.py
 ```
 
@@ -127,7 +131,7 @@ maui-k12-baton-workflow
 Companion Skill (Unified Lockstep Version):
 
 ```text
-maui-step-guide-author (v1.11.0)
+maui-step-guide-author (v1.12.0)
 ```
 
 ## Required Target Project Files (Installed by `Install-Skill`)
