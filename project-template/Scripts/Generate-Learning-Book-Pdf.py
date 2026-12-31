@@ -500,7 +500,61 @@ def render_mermaid_blocks_to_images(html_text: str, learning_dir: Path) -> str:
     return "".join(result_parts)
 
 
-def generate_html_document(combined_md: str, project_info: dict, learning_dir: Path, missing_images: list[str]) -> str:
+def rewrite_internal_doc_links(html_text: str, target_ext: str, learning_dir: Path) -> str:
+    """Rewrite internal links (.md, Learning/*, sibling .html/.pdf) to valid relative paths inside <MauiProjectDir>/Docs/."""
+    from urllib.parse import unquote, urlparse
+
+    guides_dir = learning_dir / "Guides"
+    diagrams_dir = learning_dir / "Diagrams"
+    mockups_dir = learning_dir / "Mockups"
+    known_guides = {p.stem.lower() for p in guides_dir.glob("*.md") if p.name.lower() != "readme.md"} if guides_dir.is_dir() else set()
+    known_diagrams = {p.stem.lower() for p in diagrams_dir.glob("*.html")} if diagrams_dir.is_dir() else set()
+    known_mockups = {p.stem.lower() for p in mockups_dir.glob("*.html")} if mockups_dir.is_dir() else set()
+
+    def replace_href(match: re.Match[str]) -> str:
+        prefix, raw_href, suffix = match.group(1), match.group(2), match.group(3)
+        href = raw_href.strip()
+        lower_href = href.lower()
+        if not href or href.startswith("#") or lower_href.startswith(("http://", "https://", "mailto:", "tel:", "data:", "javascript:")):
+            return match.group(0)
+
+        if "#" in href:
+            path_part, fragment = href.split("#", 1)
+            frag_suffix = f"#{fragment}"
+        else:
+            path_part, frag_suffix = href, ""
+
+        norm = unquote(path_part).replace("\\", "/")
+        if lower_href.startswith("file://"):
+            norm = unquote(urlparse(path_part).path).replace("\\", "/")
+
+        low_norm = norm.lower()
+        if not (low_norm.endswith(".md") or low_norm.endswith(".html") or low_norm.endswith(".pdf") or "/learning/" in low_norm or low_norm.startswith("learning/")):
+            return match.group(0)
+
+        stem = Path(norm).stem
+        if not stem:
+            return match.group(0)
+        low_stem = stem.lower()
+
+        if "diagrams/" in low_norm or low_stem in known_diagrams:
+            bucket = "Diagrams"
+        elif "mockups/" in low_norm or low_stem in known_mockups:
+            bucket = "Mockups"
+        elif low_stem == "maui-learning-book":
+            bucket = ""
+        elif "guides/" in low_norm or low_stem in known_guides or low_norm.endswith(".md"):
+            bucket = "Guides"
+        else:
+            return match.group(0)
+
+        rel_target = f"./{bucket}/{stem}.{target_ext}" if bucket else f"./{stem}.{target_ext}"
+        return f"{prefix}{rel_target}{frag_suffix}{suffix}"
+
+    return re.sub(r'(<a\b[^>]*\bhref\s*=\s*")([^"]*)(")', replace_href, html_text, flags=re.IGNORECASE)
+
+
+def generate_html_document(combined_md: str, project_info: dict, learning_dir: Path, missing_images: list[str], link_target_ext: str = "html") -> str:
     from markdown_it import MarkdownIt
     from pygments.formatters import HtmlFormatter
 
@@ -510,6 +564,7 @@ def generate_html_document(combined_md: str, project_info: dict, learning_dir: P
     html_body = transform_callouts(html_body)
     html_body = embed_images(html_body, learning_dir, learning_dir, missing_images)
     html_body = autolink_bare_urls(html_body)
+    html_body = rewrite_internal_doc_links(html_body, link_target_ext, learning_dir)
 
     formatter = HtmlFormatter(style="default")
     pygments_css = formatter.get_style_defs('.highlight')
@@ -1157,7 +1212,7 @@ def fix_relative_pdf_links(pdf_path: Path, docs_dir: Path) -> int:
                     cand = Path(file_ref)
                     target_path = cand if cand.is_absolute() else (docs_dir / cand)
 
-                if target_path is not None and target_path.exists():
+                if target_path is not None:
                     try:
                         rel_str = os.path.relpath(target_path.resolve(), docs_dir.resolve()).replace("\\", "/")
                     except ValueError:
@@ -1315,6 +1370,8 @@ def main():
 
     # Render to a temporary file first so Windows PDF viewer locks (WinError 32) are handled gracefully
     with tempfile.TemporaryDirectory(prefix="maui-book-pdf-") as tmp_pdf_dir:
+        pdf_html_path = docs_dir / ".MAUI-Learning-Book.pdf-render.html"
+        pdf_html_path.write_text(rewrite_internal_doc_links(full_html, "pdf", learning_dir), encoding="utf-8")
         staged_pdf = Path(tmp_pdf_dir) / output_pdf.name
         cmd = [
             chrome_bin,
@@ -1322,10 +1379,14 @@ def main():
             "--disable-gpu",
             "--no-pdf-header-footer",
             f"--print-to-pdf={staged_pdf}",
-            str(output_html)
+            str(pdf_html_path)
         ]
 
-        result = subprocess.run(cmd, capture_output=True, text=True)
+        try:
+            result = subprocess.run(cmd, capture_output=True, text=True)
+        finally:
+            if pdf_html_path.exists():
+                pdf_html_path.unlink()
         if result.returncode != 0:
             print(f"Error generating PDF: {result.stderr}")
             sys.exit(result.returncode)

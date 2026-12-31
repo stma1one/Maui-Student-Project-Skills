@@ -6,6 +6,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [1.13.1] - 2026-12-31
+
+### Added
+- **Internal Cross-Document Link Rewriting & Validation (`Export-Docs-Pdfs.py`, `Generate-Learning-Book-Pdf.py`, `Validate-Learning-Book.py` & companion copies):**
+  - Added `rewrite_internal_doc_links()` so Markdown links referencing `.md` guides, `Learning/Guides/*.md`, `Learning/Diagrams/*.html`, or sibling docs are automatically rewritten to valid relative `.html` targets in published HTML files and relative `.pdf` targets in compiled PDFs under `<MauiProjectDir>/Docs/`.
+  - Added `validate_internal_doc_links()` across `MAUI-Learning-Book.{html,pdf}` and all standalone files under `<MauiProjectDir>/Docs/Guides/` and `<MauiProjectDir>/Docs/Diagrams/`, blocking `internal-md-link`, `old-learning-link`, `absolute-file-link`, and `broken-internal-link`.
+  - Fixed `Generate-Learning-Book-Pdf.py` `fix_relative_pdf_links()` so local `file://` `.pdf` links are always normalized relative to `Docs/` even if the target path changed.
+  - Extended `Run-Evals.py` test `12d` to verify both automatic link rewriting and negative detection of all four bad internal link kinds.
+
+### Teacher Upgrade Action
+- Run `Install-Skill.ps1 -Target Project -ProjectPath <path> -Upgrade` (or `Install-Skill.sh Project <path> --upgrade`) to refresh `Export-Docs-Pdfs.py`, `Generate-Learning-Book-Pdf.py`, and `Validate-Learning-Book.py`, then re-run PDF generation.
+
+---
+
 ## [1.13.0] - 2026-12-31
 
 ### Changed

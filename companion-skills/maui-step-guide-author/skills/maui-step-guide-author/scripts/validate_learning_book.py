@@ -489,6 +489,115 @@ def validate_external_links(html_path: Path, offline: bool = False) -> list[dict
     return issues
 
 
+def validate_internal_doc_links(docs_dir: Path | None, html_path: Path, pdf_path: Path) -> list[dict[str, object]]:
+    """Verify internal links across Docs HTML & PDF outputs never point to .md, Learning/, file://, or missing targets."""
+    issues: list[dict[str, object]] = []
+    html_files: list[Path] = []
+    pdf_files: list[Path] = []
+    seen_html: set[Path] = set()
+    seen_pdf: set[Path] = set()
+
+    def add_html(p: Path) -> None:
+        if p.is_file():
+            rp = p.resolve()
+            if rp not in seen_html:
+                seen_html.add(rp)
+                html_files.append(rp)
+
+    def add_pdf(p: Path) -> None:
+        if p.is_file():
+            rp = p.resolve()
+            if rp not in seen_pdf:
+                seen_pdf.add(rp)
+                pdf_files.append(rp)
+
+    add_html(html_path)
+    add_pdf(pdf_path)
+    if docs_dir is not None and docs_dir.is_dir():
+        for sub in ("Guides", "Diagrams"):
+            sub_dir = docs_dir / sub
+            if sub_dir.is_dir():
+                for p in sorted(sub_dir.glob("*.html")):
+                    add_html(p)
+                for p in sorted(sub_dir.glob("*.pdf")):
+                    add_pdf(p)
+
+    def check_target(source_file: Path, raw_target: str, is_absolute_file_ref: bool = False) -> None:
+        target = raw_target.strip()
+        if not target or target.startswith("#"):
+            return
+        low = target.lower()
+        if low.startswith(("http://", "https://", "mailto:", "tel:", "data:", "javascript:")):
+            return
+
+        src_label = source_file.name
+        if low.startswith("file://") or is_absolute_file_ref:
+            issues.append({
+                "kind": "absolute-file-link",
+                "message": f"{src_label}: internal link uses absolute file path '{target}' instead of a relative Docs/ link.",
+            })
+            return
+
+        path_part = target.split("#", 1)[0]
+        norm = urllib.parse.unquote(path_part).replace("\\", "/")
+        low_norm = norm.lower()
+
+        if "/learning/" in low_norm or low_norm.startswith("learning/"):
+            issues.append({
+                "kind": "old-learning-link",
+                "message": f"{src_label}: internal link points into Learning/ ('{target}') instead of Docs/.",
+            })
+            return
+
+        if low_norm.endswith(".md"):
+            issues.append({
+                "kind": "internal-md-link",
+                "message": f"{src_label}: internal link points to a Markdown source file ('{target}') instead of a Docs/ PDF/HTML file.",
+            })
+            return
+
+        if low_norm.endswith(".pdf") or low_norm.endswith(".html"):
+            resolved = (source_file.parent / norm).resolve()
+            if not resolved.is_file():
+                issues.append({
+                    "kind": "broken-internal-link",
+                    "message": f"{src_label}: relative internal link target does not exist ('{target}' -> '{resolved}').",
+                })
+
+    for hf in html_files:
+        text = hf.read_text(encoding="utf-8", errors="ignore")
+        for href in re.findall(r'<a\b[^>]*\bhref\s*=\s*"([^"]+)"', text, re.IGNORECASE):
+            check_target(hf, href)
+
+    if pdf_files:
+        try:
+            try:
+                import pymupdf as fitz
+            except ImportError:
+                import fitz
+        except ImportError:
+            fitz = None  # Handled by validate_pdf
+
+        if fitz is not None:
+            for pf in pdf_files:
+                doc = fitz.open(pf)
+                try:
+                    for page in doc:
+                        for link in page.get_links():
+                            kind = link.get("kind")
+                            uri = str(link.get("uri") or "").strip()
+                            file_ref = str(link.get("file") or "").strip()
+                            if kind == fitz.LINK_URI and uri:
+                                check_target(pf, uri)
+                            elif kind in (fitz.LINK_GOTOR, fitz.LINK_LAUNCH) and file_ref:
+                                is_abs = Path(file_ref).is_absolute() or bool(re.match(r"^[A-Za-z]:[\\/]", file_ref))
+                                check_target(pf, file_ref, is_absolute_file_ref=is_abs)
+                finally:
+                    doc.close()
+
+    return issues
+
+
 def validate_pdf(pdf_path: Path, placeholders: tuple[str, ...], html_path: Path | None = None) -> list[dict[str, object]]:
     try:
         try:
@@ -564,11 +673,13 @@ def main() -> int:
     else:
         project_root = Path.cwd().resolve()
 
+    docs_dir = pdf_path.parent if pdf_path.parent.name.lower() == "docs" else None
     report: dict[str, object] = {"html": str(html_path), "pdf": str(pdf_path), "issues": []}
     report["issues"].extend(validate_screens_and_pdf_freshness(project_root, pdf_path))
     try:
         report["issues"].extend(validate_html(html_path))
         report["issues"].extend(validate_external_links(html_path, offline=args.offline))
+        report["issues"].extend(validate_internal_doc_links(docs_dir, html_path, pdf_path))
         report["issues"].extend(validate_pdf(pdf_path, tuple(DEFAULT_PLACEHOLDERS) + tuple(args.placeholder), html_path=html_path))
     except RuntimeError as error:
         report["issues"].append({"kind": "dependency", "message": str(error)})

@@ -1011,11 +1011,16 @@ def validate_install_and_compliance_scripts(repo_root: Path) -> list[str]:
             )
             (exp_eval_dir / "Learning/Guides/01-Sample-Guide.md").write_text(
                 "# מדריך לדוגמה\n\n"
+                "ראו גם [מדריך המשך](02-Next-Guide.md) וגם [תרשים ארכיטקטורה](../Diagrams/Sample-Diagram.html).\n\n"
                 "| שכבה | קובץ | קריאה |\n"
                 "| :--- | :--- | :--- |\n"
                 "| `Services` | `DataService.cs` | `builder.Services.AddSingleton<IDataService, DataService>();` |\n\n"
                 "```csharp\n// [NEW-START]\npublic Task SaveAsync() => Task.CompletedTask;\n// [NEW-END]\n```\n\n"
                 "```mermaid\nclassDiagram\n  class Sample\n```\n",
+                encoding="utf-8",
+            )
+            (exp_eval_dir / "Learning/Guides/02-Next-Guide.md").write_text(
+                "# מדריך המשך\n\nתוכן קצר למדריך המשך.\n",
                 encoding="utf-8",
             )
             (exp_eval_dir / "Learning/Diagrams/Sample-Diagram.html").write_text(
@@ -1028,14 +1033,56 @@ def validate_install_and_compliance_scripts(repo_root: Path) -> list[str]:
             if res_exp.returncode != 0:
                 errors.append(f"Export-Docs-Pdfs.py failed on sample project: {res_exp.stdout} {res_exp.stderr}")
             else:
-                for expected_pdf in ("SampleApp/Docs/Guides/01-Sample-Guide.pdf", "SampleApp/Docs/Diagrams/Sample-Diagram.pdf"):
+                for expected_pdf in (
+                    "SampleApp/Docs/Guides/01-Sample-Guide.pdf",
+                    "SampleApp/Docs/Guides/02-Next-Guide.pdf",
+                    "SampleApp/Docs/Diagrams/Sample-Diagram.pdf",
+                ):
                     pdf_p = exp_eval_dir / expected_pdf
                     if not pdf_p.is_file() or pdf_p.stat().st_size < 1000:
                         errors.append(f"Export-Docs-Pdfs.py did not produce valid PDF: {expected_pdf}")
-                for expected_html in ("SampleApp/Docs/Guides/01-Sample-Guide.html", "SampleApp/Docs/Diagrams/Sample-Diagram.html"):
+                for expected_html in (
+                    "SampleApp/Docs/Guides/01-Sample-Guide.html",
+                    "SampleApp/Docs/Guides/02-Next-Guide.html",
+                    "SampleApp/Docs/Diagrams/Sample-Diagram.html",
+                ):
                     html_p = exp_eval_dir / expected_html
                     if not html_p.is_file() or html_p.stat().st_size < 100:
                         errors.append(f"Export-Docs-Pdfs.py did not produce valid HTML: {expected_html}")
+                g1_html = (exp_eval_dir / "SampleApp/Docs/Guides/01-Sample-Guide.html").read_text(encoding="utf-8")
+                if 'href="./02-Next-Guide.html"' not in g1_html or 'href="../Diagrams/Sample-Diagram.html"' not in g1_html:
+                    errors.append("Export-Docs-Pdfs.py did not rewrite internal .md/diagram links to relative Docs/ .html targets!")
+                if 'href="02-Next-Guide.md"' in g1_html:
+                    errors.append("Export-Docs-Pdfs.py leaked raw .md href into rendered HTML!")
+
+                # Verify Validate-Learning-Book.py internal link checker accepts valid Docs/ links and catches all bad link classes
+                vlb_mod_spec = importlib.util.spec_from_file_location("vlb_link_check", repo_root / "project-template/Scripts/Validate-Learning-Book.py")
+                vlb_mod = importlib.util.module_from_spec(vlb_mod_spec)
+                vlb_mod_spec.loader.exec_module(vlb_mod)
+                good_internal_issues = vlb_mod.validate_internal_doc_links(
+                    exp_eval_dir / "SampleApp/Docs",
+                    exp_eval_dir / "SampleApp/Docs/Guides/01-Sample-Guide.html",
+                    exp_eval_dir / "SampleApp/Docs/Guides/01-Sample-Guide.pdf",
+                )
+                if good_internal_issues:
+                    errors.append(f"Validate-Learning-Book.py flagged valid rewritten Docs/ internal links: {good_internal_issues}")
+
+                bad_links_html = exp_eval_dir / "SampleApp/Docs/Guides/bad-links.html"
+                bad_links_html.write_text(
+                    '<html><body>'
+                    '<a href="02-Next-Guide.md">md</a>'
+                    '<a href="../Learning/Guides/01-Sample-Guide.md">learning</a>'
+                    '<a href="file:///C:/temp/other.pdf">abs</a>'
+                    '<a href="./missing-guide.pdf">missing</a>'
+                    '</body></html>',
+                    encoding="utf-8",
+                )
+                bad_internal_issues = vlb_mod.validate_internal_doc_links(None, bad_links_html, bad_links_html.with_suffix(".pdf"))
+                bad_internal_kinds = {i.get("kind") for i in bad_internal_issues}
+                for req_kind in ("internal-md-link", "old-learning-link", "absolute-file-link", "broken-internal-link"):
+                    if req_kind not in bad_internal_kinds:
+                        errors.append(f"Validate-Learning-Book.py did not catch '{req_kind}': {bad_internal_issues}")
+                bad_links_html.unlink()
 
             # 12e. Validate-Packages.py, blocking-async scoped allowlist, and Bagrut cross-check regression test (v1.12.0)
             v112_dir = tmp_path / "v112_eval"

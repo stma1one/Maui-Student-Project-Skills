@@ -221,6 +221,65 @@ def protect_table_identifiers(html_text: str) -> str:
     return re.sub(r"<table>.*?</table>", process_table, html_text, flags=re.DOTALL)
 
 
+def rewrite_internal_doc_links(
+    html_text: str,
+    target_ext: str,
+    current_bucket: str,
+    known_guides: set[str],
+    known_diagrams: set[str],
+    known_mockups: set[str],
+) -> str:
+    """Rewrite internal links (.md, Learning/*, sibling .html/.pdf) to valid relative paths inside <MauiProjectDir>/Docs/."""
+    def replace_href(match: re.Match[str]) -> str:
+        prefix, raw_href, suffix = match.group(1), match.group(2), match.group(3)
+        href = raw_href.strip()
+        lower_href = href.lower()
+        if not href or href.startswith("#") or lower_href.startswith(("http://", "https://", "mailto:", "tel:", "data:", "javascript:")):
+            return match.group(0)
+
+        if "#" in href:
+            path_part, fragment = href.split("#", 1)
+            frag_suffix = f"#{fragment}"
+        else:
+            path_part, frag_suffix = href, ""
+
+        norm = unquote(path_part).replace("\\", "/")
+        if lower_href.startswith("file://"):
+            parsed = urlparse(path_part)
+            norm = unquote(parsed.path).replace("\\", "/")
+
+        low_norm = norm.lower()
+        if not (low_norm.endswith(".md") or low_norm.endswith(".html") or low_norm.endswith(".pdf") or "/learning/" in low_norm or low_norm.startswith("learning/")):
+            return match.group(0)
+
+        stem = Path(norm).stem
+        if not stem:
+            return match.group(0)
+        low_stem = stem.lower()
+
+        if "diagrams/" in low_norm or low_stem in known_diagrams:
+            bucket = "Diagrams"
+        elif "mockups/" in low_norm or low_stem in known_mockups:
+            bucket = "Mockups"
+        elif low_stem == "maui-learning-book":
+            bucket = ""
+        elif "guides/" in low_norm or low_stem in known_guides or low_norm.endswith(".md"):
+            bucket = "Guides"
+        else:
+            return match.group(0)
+
+        if current_bucket == "":
+            rel_target = f"./{bucket}/{stem}.{target_ext}" if bucket else f"./{stem}.{target_ext}"
+        elif current_bucket == bucket:
+            rel_target = f"./{stem}.{target_ext}"
+        else:
+            rel_target = f"../{bucket}/{stem}.{target_ext}" if bucket else f"../{stem}.{target_ext}"
+
+        return f"{prefix}{rel_target}{frag_suffix}{suffix}"
+
+    return re.sub(r'(<a\b[^>]*\bhref\s*=\s*")([^"]*)(")', replace_href, html_text, flags=re.IGNORECASE)
+
+
 def fix_relative_pdf_links(pdf_path: Path, docs_dir: Path) -> int:
     """Convert local file:// or LINK_GOTOR .pdf annotations into clickable relative LINK_URI annotations."""
     if importlib.util.find_spec("fitz") is None:
@@ -399,6 +458,9 @@ def main() -> int:
 
     guides_dir = learning_dir / "Guides"
     md_files = [p for p in sorted(guides_dir.glob("*.md")) if p.name.lower() != "readme.md"] if guides_dir.is_dir() else []
+    known_guides = {p.stem.lower() for p in md_files}
+    known_diagrams = {p.stem.lower() for p in (learning_dir / "Diagrams").glob("*.html")} if (learning_dir / "Diagrams").is_dir() else set()
+    known_mockups = {p.stem.lower() for p in (learning_dir / "Mockups").glob("*.html")} if (learning_dir / "Mockups").is_dir() else set()
     html_jobs: list[tuple[Path, Path]] = []
     if (learning_dir / "Diagrams").is_dir():
         for p in sorted((learning_dir / "Diagrams").glob("*.html")):
@@ -438,22 +500,38 @@ def main() -> int:
                 if include_cover:
                     body_html = build_guide_cover_html(md_file.stem, title, meta, args.author, footer_text) + "\n" + body_html
 
-                rendered_html = build_html_document(title, body_html, pygments_css)
+                rendered_html_for_browser = build_html_document(
+                    title,
+                    rewrite_internal_doc_links(body_html, "html", "Guides", known_guides, known_diagrams, known_mockups),
+                    pygments_css,
+                )
                 target_html = docs_guides_dir / f"{md_file.stem}.html"
-                target_html.write_text(rendered_html, encoding="utf-8")
+                target_html.write_text(rendered_html_for_browser, encoding="utf-8")
+
+                rendered_html_for_pdf = build_html_document(
+                    title,
+                    rewrite_internal_doc_links(body_html, "pdf", "Guides", known_guides, known_diagrams, known_mockups),
+                    pygments_css,
+                )
+                temp_pdf_html = docs_guides_dir / f".{md_file.stem}.pdf-render.html"
+                temp_pdf_html.write_text(rendered_html_for_pdf, encoding="utf-8")
                 staged_pdf = tmp_dir / f"{md_file.stem}.pdf"
                 target_pdf = docs_guides_dir / f"{md_file.stem}.pdf"
 
-                page.goto(target_html.resolve().as_uri(), wait_until="networkidle")
-                page.pdf(
-                    path=str(staged_pdf),
-                    format="A4",
-                    print_background=True,
-                    display_header_footer=True,
-                    header_template="<div></div>",
-                    footer_template=footer_html,
-                    margin={"top": "14mm", "bottom": "18mm", "left": "12mm", "right": "12mm"},
-                )
+                try:
+                    page.goto(temp_pdf_html.resolve().as_uri(), wait_until="networkidle")
+                    page.pdf(
+                        path=str(staged_pdf),
+                        format="A4",
+                        print_background=True,
+                        display_header_footer=True,
+                        header_template="<div></div>",
+                        footer_template=footer_html,
+                        margin={"top": "14mm", "bottom": "18mm", "left": "12mm", "right": "12mm"},
+                    )
+                finally:
+                    if temp_pdf_html.exists():
+                        temp_pdf_html.unlink()
                 rel_count = fix_relative_pdf_links(staged_pdf, docs_guides_dir)
                 try:
                     shutil.copy2(staged_pdf, target_pdf)
