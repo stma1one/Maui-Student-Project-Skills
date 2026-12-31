@@ -181,7 +181,7 @@ def scan_erd_entities(project_root: Path) -> list[dict[str, object]]:
     ]
 
     entity_marker_re = re.compile(r"\[(?:Table|PrimaryKey|ForeignKey|OneToMany|ManyToOne|ManyToMany|OneToOne)\b")
-    class_re = re.compile(r"(?:\[Table\(\"([^\"]+)\"\)\]\s*)?\bpublic\s+(?:partial\s+)?class\s+([A-Za-z_][A-Za-z0-9_]*)")
+    class_re = re.compile(r"(?:\[Table\(\"([^\"]+)\"\)\]\s*)?\bpublic\s+(?:(?:partial|sealed|abstract)\s+)*class\s+([A-Za-z_][A-Za-z0-9_]*)")
     prop_with_attrs_re = re.compile(
         r"((?:\s*\[[^\]]+\]\s*)*)\s*public\s+(?:virtual\s+)?([A-Za-z0-9_<>,\.\?\[\]]+)\s+([A-Za-z_][A-Za-z0-9_]*)\s*\{\s*get;",
         re.MULTILINE,

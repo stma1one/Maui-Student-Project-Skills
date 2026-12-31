@@ -6,6 +6,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [1.13.2] - 2026-12-31
+
+### Fixed
+- **ERD Entity Scanner Supports sealed / bstract / sealed partial Classes (Generate-Architecture-Diagrams.py & companion generate_architecture_diagrams.py):**
+  - Updated `scan_erd_entities()` regex from `\bpublic\s+(?:partial\s+)?class\b` to `\bpublic\s+(?:(?:partial|sealed|abstract)\s+)*class\b` so SQLite / SQLiteNetExtensions entity models declared as public sealed class (e.g. PlayerProfileEntity, MatchRecordEntity) are automatically detected and rendered into Architecture-ERD.mmd and Architecture-ERD.png.
+
+### Teacher Upgrade Action
+- Run Install-Skill.ps1 -Target Project -ProjectPath <path> -Upgrade (or Install-Skill.sh Project <path> --upgrade) to refresh Generate-Architecture-Diagrams.py.
+
+---
 ## [1.13.1] - 2026-12-31
 
 ### Added
