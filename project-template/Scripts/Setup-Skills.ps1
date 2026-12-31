@@ -1,4 +1,4 @@
-﻿param(
+param(
     [string]$Root = (Split-Path -Parent $PSScriptRoot),
     [switch]$Upgrade,
     [Alias("NoDevFlow")]
@@ -17,6 +17,23 @@ foreach ($skill in $skills) {
 $learningDirectories = @("Learning", "Learning\Guides", "Learning\Mockups", "Learning\Images", "Learning\Diagrams")
 foreach ($directory in $learningDirectories) {
     New-Item -ItemType Directory -Path (Join-Path $Root $directory) -Force | Out-Null
+}
+# Create Docs/Guides and Docs/Diagrams inside the MAUI app project directory (alongside Views/, ViewModels/, etc.)
+$mauiProjectDir = $Root
+$csprojFiles = Get-ChildItem -Path $Root -Filter "*.csproj" -Recurse -File -ErrorAction SilentlyContinue |
+    Where-Object {
+        $_.FullName -notmatch '[\\/](bin|obj|\.git|\.vs|\.idea|\.agents|\.claude|node_modules|Scripts|Learning|project-template|companion-skills)[\\/]' -and
+        $_.BaseName -notmatch '(?i)(\.tests|test)$'
+    } | Sort-Object FullName
+foreach ($cp in $csprojFiles) {
+    $cpText = Get-Content -LiteralPath $cp.FullName -Raw -ErrorAction SilentlyContinue
+    if ($cpText -match '<UseMaui>true</UseMaui>|Microsoft\.Maui\.Controls') {
+        $mauiProjectDir = $cp.DirectoryName
+        break
+    }
+}
+foreach ($docsSub in @("Docs", "Docs\Guides", "Docs\Diagrams")) {
+    New-Item -ItemType Directory -Path (Join-Path $mauiProjectDir $docsSub) -Force | Out-Null
 }
 New-Item -ItemType Directory -Path (Join-Path $Root ".agents") -Force | Out-Null
 

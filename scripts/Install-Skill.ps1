@@ -203,6 +203,23 @@ if ($Target -eq "Project") {
     foreach ($subDir in @("Learning", "Learning\Guides", "Learning\Mockups", "Learning\Images", "Learning\Diagrams")) {
         New-Item -ItemType Directory -Force -Path (Join-Path $resolvedProject $subDir) | Out-Null
     }
+    # Create Docs/Guides and Docs/Diagrams inside the MAUI app project directory (alongside Views/, ViewModels/, etc.)
+    $mauiProjectDir = $resolvedProject
+    $csprojFiles = Get-ChildItem -Path $resolvedProject -Filter "*.csproj" -Recurse -File -ErrorAction SilentlyContinue |
+        Where-Object {
+            $_.FullName -notmatch '[\\/](bin|obj|\.git|\.vs|\.idea|\.agents|\.claude|node_modules|Scripts|Learning|project-template|companion-skills)[\\/]' -and
+            $_.BaseName -notmatch '(?i)(\.tests|test)$'
+        } | Sort-Object FullName
+    foreach ($cp in $csprojFiles) {
+        $cpText = Get-Content -LiteralPath $cp.FullName -Raw -ErrorAction SilentlyContinue
+        if ($cpText -match '<UseMaui>true</UseMaui>|Microsoft\.Maui\.Controls') {
+            $mauiProjectDir = $cp.DirectoryName
+            break
+        }
+    }
+    foreach ($docsSub in @("Docs", "Docs\Guides", "Docs\Diagrams")) {
+        New-Item -ItemType Directory -Force -Path (Join-Path $mauiProjectDir $docsSub) | Out-Null
+    }
     Copy-FileIfMissing (Join-Path $templateRoot "Learning\Current-Phase.md") (Join-Path $projectLearningDest "Current-Phase.md")
     Copy-FileIfMissing (Join-Path $templateRoot "Learning\Student-Mastery.md") (Join-Path $projectLearningDest "Student-Mastery.md")
     Copy-FileIfMissing (Join-Path $templateRoot "Learning\MAUI-Learning-Book.md") (Join-Path $projectLearningDest "MAUI-Learning-Book.md")

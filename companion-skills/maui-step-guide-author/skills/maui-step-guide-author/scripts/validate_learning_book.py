@@ -84,7 +84,7 @@ def validate_screens_and_pdf_freshness(project_root: Path, pdf_path: Path) -> li
                 issues.append(
                     {
                         "kind": "stale-pdf",
-                        "message": f"Docs/MAUI-Learning-Book.pdf is older than '{rel_md}'; re-run Generate-Learning-Book-Pdf.py.",
+                        "message": f"<MauiProjectDir>/Docs/MAUI-Learning-Book.pdf is older than '{rel_md}'; re-run Generate-Learning-Book-Pdf.py.",
                     }
                 )
 
@@ -553,7 +553,13 @@ def main() -> int:
 
     if args.project_root:
         project_root = Path(args.project_root).resolve()
-    elif pdf_path.parent.name.lower() in {"learning", "docs"}:
+    elif pdf_path.parent.name.lower() == "docs":
+        cand = pdf_path.parent.parent.resolve()
+        if not (cand / "Learning").is_dir() and (cand.parent / "Learning").is_dir():
+            project_root = cand.parent.resolve()
+        else:
+            project_root = cand
+    elif pdf_path.parent.name.lower() == "learning":
         project_root = pdf_path.parent.parent.resolve()
     else:
         project_root = Path.cwd().resolve()

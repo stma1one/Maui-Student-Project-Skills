@@ -80,7 +80,7 @@ It writes one overview image, one image per marked block, and a snapshot manifes
 Read the relevant bundled scripts only when generating artifacts:
 
 - `scripts/generate_book_pdf.py` compiles the Markdown book and guides.
-- `scripts/export_docs_pdfs.py` (`Scripts/Export-Docs-Pdfs.ps1/.sh/.py`) exports individual `Learning/Guides/*.md` chapters and standalone `Learning/Diagrams/*.html` diagrams into separate PDFs in `Docs/` with clickable relative `LINK_URI` links.
+- `scripts/export_docs_pdfs.py` (`Scripts/Export-Docs-Pdfs.ps1/.sh/.py`) exports individual `Learning/Guides/*.md` chapters into `<MauiProjectDir>/Docs/Guides/*.{pdf,html}` and standalone `Learning/Diagrams/*.html` diagrams into `<MauiProjectDir>/Docs/Diagrams/*.{pdf,html}` (alongside `Views/` and `ViewModels/`) with clickable relative `LINK_URI` links. `Learning/` at the solution root remains unchanged.
 - `scripts/validate_learning_book.py` validates the generated HTML and PDF.
 - `scripts/generate_architecture_diagrams.py` scans the project's C#/XAML files to generate `Learning/Diagrams/Screen-Flow.mmd`, `Learning/Diagrams/Architecture-UML.mmd`, `Learning/Diagrams/Architecture-ERD.mmd` (when SQLite/entity models exist), `Learning/Diagrams/Architecture-Diagram-Prompts.md`, `Learning/Diagrams/Architecture-Preview.html`, and publication-ready visual PNGs (`Learning/Images/Architecture-Overview.png`, `Screen-Flow.png`, `Architecture-UML.png`, and `Architecture-ERD.png`).
 - For core features requiring a step-by-step **Data Flow / Sequence Diagram** (`UI & Data` -> `Service / C#` -> `DB / External API`), use the 3-Lane Color-Coded Data Flow HTML template in `references/html-mockup-guide.md` (`Learning/Mockups/<Feature>-DataFlow.html` + `Capture-Mockup-Blocks.py --viewport-width 1120`).
@@ -121,7 +121,9 @@ Learning/Mockups/<ScreenName>.html             optional visual teaching model
 Learning/Images/<ScreenName>-overview.png      generated overview
 Learning/Images/<ScreenName>-block<N>-*.png    generated block snapshots
 Learning/MAUI-Learning-Book.html                derived HTML book
-Docs/MAUI-Learning-Book.pdf                 derived PDF book
+<MauiProjectDir>/Docs/MAUI-Learning-Book.pdf  derived PDF book (with .html)
+<MauiProjectDir>/Docs/Guides/*.{pdf,html}     standalone finished guides
+<MauiProjectDir>/Docs/Diagrams/*.{pdf,html}   standalone finished diagrams
 Learning/MAUI-Learning-Book.validation.json    generated validation report
 ```
 
@@ -133,7 +135,7 @@ Before presenting a guide or book as complete, verify that:
 
 - every chapter/guide opens with the unified **"המטרה והזרימה"** section (what the user gets -> numbered step-by-step flow -> what we build in code);
 - **Explain Before Code (הסבר לפני קוד):** new concepts, types, interfaces, and attributes are always explained *before* presenting the code block that uses them (never drop unfamiliar C#/XAML types before explaining why they exist);
-- **Zero Internal Infrastructure Jargon, Raw `@startuml`, or Raw Mermaid in PDF:** student-facing guides and `MAUI-Learning-Book.md` must never leak internal agent/workflow infrastructure terms (`MAUI-Agent-Mode.json`, `maui-k12-baton-workflow`, `maui-step-guide-author`, `Workflow Stage:`, `Baton Stage`) or raw `@startuml` blocks. Keep editable ` ```mermaid ` source blocks inside `Learning/*.md` for future maintenance, while ensuring `Generate-Learning-Book-Pdf.py` renders every Mermaid block into a visual PNG image in the compiled PDF (`Docs/MAUI-Learning-Book.pdf`, enforced by `raw-mermaid-in-pdf` in `Validate-Learning-Book.py`).
+- **Zero Internal Infrastructure Jargon, Raw `@startuml`, or Raw Mermaid in PDF:** student-facing guides and `MAUI-Learning-Book.md` must never leak internal agent/workflow infrastructure terms (`MAUI-Agent-Mode.json`, `maui-k12-baton-workflow`, `maui-step-guide-author`, `Workflow Stage:`, `Baton Stage`) or raw `@startuml` blocks. Keep editable ` ```mermaid ` source blocks inside `Learning/*.md` for future maintenance, while ensuring `Generate-Learning-Book-Pdf.py` renders every Mermaid block into a visual PNG image in the compiled PDF (`<MauiProjectDir>/Docs/MAUI-Learning-Book.pdf`, enforced by `raw-mermaid-in-pdf` in `Validate-Learning-Book.py`).
 - the roadmap reflects the project's current state and the user's agreed end goal;
 - each code block maps to an actual source file and has a reason for its placement;
 - snapshots are present for visual blocks and clearly labelled as HTML models;
@@ -156,4 +158,4 @@ The bundled `evals/evals.json` covers a new-project build-along, an existing-pro
      1. Create `Learning/Mockups/<ScreenName>.html` with `data-guide-overview` and `data-guide-block` attributes.
      2. Run `python .\Scripts\Capture-Mockup-Blocks.py` to generate images in `Learning/Images/`.
      3. Embed the generated images into `Learning/Guides/<ScreenName>-Guide.md`.
-     4. Run `python .\Scripts\Generate-Learning-Book-Pdf.py` and `.\Scripts\Validate-Learning-Book.ps1` (or `./Scripts/Validate-Learning-Book.sh`), ensuring `Docs/MAUI-Learning-Book.pdf` physically exists and is up to date and `Learning/MAUI-Learning-Book.validation.json` reports `"passed": true`.
+     4. Run `python .\Scripts\Generate-Learning-Book-Pdf.py` and `.\Scripts\Validate-Learning-Book.ps1` (or `./Scripts/Validate-Learning-Book.sh`), ensuring `<MauiProjectDir>/Docs/MAUI-Learning-Book.pdf` (and `.html`) physically exists and is up to date and `Learning/MAUI-Learning-Book.validation.json` reports `"passed": true`.

@@ -26,9 +26,19 @@ if [ -z "$PYTHON_CMD" ]; then
     exit 1
 fi
 
+MAUI_PROJECT_DIR="$PROJECT_ROOT"
+while IFS= read -r cp_file; do
+    if grep -qE '<UseMaui>true</UseMaui>|Microsoft\.Maui\.Controls' "$cp_file" 2>/dev/null; then
+        MAUI_PROJECT_DIR="$(dirname "$cp_file")"
+        break
+    fi
+done < <(find "$PROJECT_ROOT" -type f -name '*.csproj' \
+    -not -path '*/bin/*' -not -path '*/obj/*' -not -path '*/.git/*' -not -path '*/.agents/*' \
+    -not -path '*/Scripts/*' -not -path '*/Learning/*' -not -name '*.Tests.csproj' -not -name '*Test.csproj' | sort)
+
 "$PYTHON_CMD" "$SCRIPT_PATH" \
-    --html "$PROJECT_ROOT/Learning/MAUI-Learning-Book.html" \
-    --pdf "$PROJECT_ROOT/Docs/MAUI-Learning-Book.pdf" \
+    --html "$MAUI_PROJECT_DIR/Docs/MAUI-Learning-Book.html" \
+    --pdf "$MAUI_PROJECT_DIR/Docs/MAUI-Learning-Book.pdf" \
     --report "$PROJECT_ROOT/Learning/MAUI-Learning-Book.validation.json" \
     --project-root "$PROJECT_ROOT" \
     "${@:2}"

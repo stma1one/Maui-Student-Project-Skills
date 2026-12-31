@@ -6,6 +6,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [1.13.0] - 2026-12-31
+
+### Changed
+- **Finished Docs Output inside MAUI Project Tree (`<MauiProjectDir>/Docs/{Guides,Diagrams}`):**
+  - `Install-Skill.ps1/.sh` and `Setup-Skills.ps1/.sh` now detect the main `.NET MAUI` `.csproj` directory (`<UseMaui>true</UseMaui>` or `Microsoft.Maui.Controls`, skipping `*.Tests`) and create `<MauiProjectDir>/Docs/`, `<MauiProjectDir>/Docs/Guides/`, and `<MauiProjectDir>/Docs/Diagrams/` alongside `Views/` and `ViewModels/`. The `Learning/` directory at the solution root remains unchanged.
+  - `Export-Docs-Pdfs.py` (and companion `export_docs_pdfs.py`) now defaults `--output-dir` to `<MauiProjectDir>/Docs`, writes both **PDF and self-contained HTML** for every `Learning/Guides/*.md` into `<MauiProjectDir>/Docs/Guides/<stem>.{pdf,html}`, and copies/renders every `Learning/Diagrams/*.html` into `<MauiProjectDir>/Docs/Diagrams/<stem>.{pdf,html}` (plus `--include-mockups` into `Docs/Mockups/`).
+  - `Generate-Learning-Book-Pdf.py` (and companion `generate_book_pdf.py`) now saves both `MAUI-Learning-Book.pdf` and `MAUI-Learning-Book.html` directly inside `<MauiProjectDir>/Docs/` instead of saving the HTML inside `Learning/`.
+  - `Validate-Learning-Book.ps1/.sh/.py` (and companion `validate_learning_book.py`) now resolve `<MauiProjectDir>/Docs/MAUI-Learning-Book.{pdf,html}` by default and support nested MAUI project layouts when `--project-root` is omitted.
+  - Updated `Run-Evals.py` test `12d` to verify nested `<MauiProjectDir>/Docs/Guides/*.{pdf,html}` and `<MauiProjectDir>/Docs/Diagrams/*.{pdf,html}` outputs.
+
+### Teacher Upgrade Action
+- Run `Install-Skill.ps1 -Target Project -ProjectPath <path> -Upgrade` (or `Install-Skill.sh Project <path> --upgrade`) to create `<MauiProjectDir>/Docs/Guides` and `<MauiProjectDir>/Docs/Diagrams` and refresh `Export-Docs-Pdfs.py`, `Generate-Learning-Book-Pdf.py`, and `Validate-Learning-Book.*`. Re-run `Generate-Learning-Book-Pdf` / `Export-Docs-Pdfs` to publish the PDF and HTML guides into `<MauiProjectDir>/Docs/`. Existing `Learning/` files are preserved.
+
+---
+
 ## [1.12.0] - 2026-12-18
 
 ### Added

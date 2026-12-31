@@ -210,6 +210,17 @@ case "$TARGET" in
     copy_file_if_missing "$TEMPLATE_ROOT/.agents/MAUI-Agent-Mode.json" "$PROJECT_AGENTS/MAUI-Agent-Mode.json"
 
     mkdir -p "$PROJECT_LEARNING_DEST/Guides" "$PROJECT_LEARNING_DEST/Mockups" "$PROJECT_LEARNING_DEST/Images" "$PROJECT_LEARNING_DEST/Diagrams"
+    # Create Docs/Guides and Docs/Diagrams inside the MAUI app project directory (alongside Views/, ViewModels/, etc.)
+    MAUI_PROJECT_DIR="$RESOLVED_PROJECT"
+    while IFS= read -r cp_file; do
+      if grep -qE '<UseMaui>true</UseMaui>|Microsoft\.Maui\.Controls' "$cp_file" 2>/dev/null; then
+        MAUI_PROJECT_DIR="$(dirname "$cp_file")"
+        break
+      fi
+    done < <(find "$RESOLVED_PROJECT" -type f -name '*.csproj' \
+      -not -path '*/bin/*' -not -path '*/obj/*' -not -path '*/.git/*' -not -path '*/.agents/*' \
+      -not -path '*/Scripts/*' -not -path '*/Learning/*' -not -name '*.Tests.csproj' -not -name '*Test.csproj' | sort)
+    mkdir -p "$MAUI_PROJECT_DIR/Docs/Guides" "$MAUI_PROJECT_DIR/Docs/Diagrams"
     copy_file_if_missing "$TEMPLATE_ROOT/Learning/Current-Phase.md" "$PROJECT_LEARNING_DEST/Current-Phase.md"
     copy_file_if_missing "$TEMPLATE_ROOT/Learning/Student-Mastery.md" "$PROJECT_LEARNING_DEST/Student-Mastery.md"
     copy_file_if_missing "$TEMPLATE_ROOT/Learning/MAUI-Learning-Book.md" "$PROJECT_LEARNING_DEST/MAUI-Learning-Book.md"

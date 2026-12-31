@@ -18,8 +18,22 @@ if (-not (Test-Path $scriptPath)) {
     exit 1
 }
 
-if (-not $HtmlPath) { $HtmlPath = Join-Path $ProjectRoot "Learning\MAUI-Learning-Book.html" }
-if (-not $PdfPath) { $PdfPath = Join-Path $ProjectRoot "Docs\MAUI-Learning-Book.pdf" }
+$mauiProjectDir = $ProjectRoot
+$csprojFiles = Get-ChildItem -Path $ProjectRoot -Filter "*.csproj" -Recurse -File -ErrorAction SilentlyContinue |
+    Where-Object {
+        $_.FullName -notmatch '[\\/](bin|obj|\.git|\.vs|\.idea|\.agents|\.claude|node_modules|Scripts|Learning|project-template|companion-skills)[\\/]' -and
+        $_.BaseName -notmatch '(?i)(\.tests|test)$'
+    } | Sort-Object FullName
+foreach ($cp in $csprojFiles) {
+    $cpText = Get-Content -LiteralPath $cp.FullName -Raw -ErrorAction SilentlyContinue
+    if ($cpText -match '<UseMaui>true</UseMaui>|Microsoft\.Maui\.Controls') {
+        $mauiProjectDir = $cp.DirectoryName
+        break
+    }
+}
+
+if (-not $HtmlPath) { $HtmlPath = Join-Path $mauiProjectDir "Docs\MAUI-Learning-Book.html" }
+if (-not $PdfPath) { $PdfPath = Join-Path $mauiProjectDir "Docs\MAUI-Learning-Book.pdf" }
 if (-not $ReportPath) { $ReportPath = Join-Path $ProjectRoot "Learning\MAUI-Learning-Book.validation.json" }
 
 $preFlightFailed = $false

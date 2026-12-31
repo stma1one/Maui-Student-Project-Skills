@@ -999,12 +999,14 @@ def validate_install_and_compliance_scripts(repo_root: Path) -> list[str]:
                     if not (diag_eval_dir / expected_art).is_file():
                         errors.append(f"Generate-Architecture-Diagrams.py did not generate expected artifact: {expected_art}")
 
-            # 12d. Export-Docs-Pdfs.py cross-platform individual guide & HTML diagram PDF export regression test
-            exp_eval_dir = tmp_path / "export_v111_eval"
+            # 12d. Export-Docs-Pdfs.py cross-platform individual guide & HTML diagram PDF+HTML export regression test
+            exp_eval_dir = tmp_path / "export_v113_eval"
             (exp_eval_dir / "Learning/Guides").mkdir(parents=True, exist_ok=True)
             (exp_eval_dir / "Learning/Diagrams").mkdir(parents=True, exist_ok=True)
-            (exp_eval_dir / "SampleApp.csproj").write_text(
-                '<Project Sdk="Microsoft.NET.Sdk">\n  <PropertyGroup>\n    <TargetFrameworks>net10.0-android;net10.0-windows10.0.19041.0</TargetFrameworks>\n  </PropertyGroup>\n  <ItemGroup>\n    <PackageReference Include="sqlite-net-pcl" Version="1.9.172" />\n  </ItemGroup>\n</Project>\n',
+            maui_app_dir = exp_eval_dir / "SampleApp"
+            maui_app_dir.mkdir(parents=True, exist_ok=True)
+            (maui_app_dir / "SampleApp.csproj").write_text(
+                '<Project Sdk="Microsoft.NET.Sdk">\n  <PropertyGroup>\n    <UseMaui>true</UseMaui>\n    <TargetFrameworks>net10.0-android;net10.0-windows10.0.19041.0</TargetFrameworks>\n  </PropertyGroup>\n  <ItemGroup>\n    <PackageReference Include="sqlite-net-pcl" Version="1.9.172" />\n  </ItemGroup>\n</Project>\n',
                 encoding="utf-8",
             )
             (exp_eval_dir / "Learning/Guides/01-Sample-Guide.md").write_text(
@@ -1026,10 +1028,14 @@ def validate_install_and_compliance_scripts(repo_root: Path) -> list[str]:
             if res_exp.returncode != 0:
                 errors.append(f"Export-Docs-Pdfs.py failed on sample project: {res_exp.stdout} {res_exp.stderr}")
             else:
-                for expected_pdf in ("Docs/01-Sample-Guide.pdf", "Docs/Sample-Diagram.pdf"):
+                for expected_pdf in ("SampleApp/Docs/Guides/01-Sample-Guide.pdf", "SampleApp/Docs/Diagrams/Sample-Diagram.pdf"):
                     pdf_p = exp_eval_dir / expected_pdf
                     if not pdf_p.is_file() or pdf_p.stat().st_size < 1000:
                         errors.append(f"Export-Docs-Pdfs.py did not produce valid PDF: {expected_pdf}")
+                for expected_html in ("SampleApp/Docs/Guides/01-Sample-Guide.html", "SampleApp/Docs/Diagrams/Sample-Diagram.html"):
+                    html_p = exp_eval_dir / expected_html
+                    if not html_p.is_file() or html_p.stat().st_size < 100:
+                        errors.append(f"Export-Docs-Pdfs.py did not produce valid HTML: {expected_html}")
 
             # 12e. Validate-Packages.py, blocking-async scoped allowlist, and Bagrut cross-check regression test (v1.12.0)
             v112_dir = tmp_path / "v112_eval"

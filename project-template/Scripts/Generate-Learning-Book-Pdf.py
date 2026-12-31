@@ -69,6 +69,27 @@ def find_chrome_executable() -> str:
         "Run: python -m playwright install chromium"
     )
 
+def find_maui_project_dir(project_root: Path) -> Path:
+    """Return the directory containing the main .NET MAUI .csproj (alongside Views/, ViewModels/, etc.)."""
+    excluded = {
+        "bin", "obj", ".git", ".vs", ".idea", ".agents", ".claude",
+        "node_modules", "Scripts", "Learning", "project-template", "companion-skills",
+    }
+    csprojs = [
+        p for p in sorted(project_root.rglob("*.csproj"))
+        if not any(part in excluded for part in p.parts)
+        and not p.stem.lower().endswith(".tests")
+        and not p.stem.lower().endswith("test")
+    ]
+    for cp in csprojs:
+        txt = cp.read_text(encoding="utf-8", errors="ignore")
+        if "<UseMaui>true</UseMaui>" in txt or "Microsoft.Maui.Controls" in txt:
+            return cp.parent
+    if csprojs:
+        return csprojs[0].parent
+    return project_root
+
+
 def find_project_root(explicit_root: str = None) -> Path:
     """Finds project root containing .csproj, .sln, or Learning folder."""
     if explicit_root:
@@ -1264,11 +1285,13 @@ def main():
             guide_body = re.sub(r'^#\s+.*?\n', '', guide_content, count=1)
             combined_md += guide_body
 
-    output_html = learning_dir / "MAUI-Learning-Book.html"
-    docs_dir = project_root / "Docs"
-    docs_dir.mkdir(parents=True, exist_ok=True)
+    maui_project_dir = find_maui_project_dir(project_root)
+    docs_dir = maui_project_dir / "Docs"
+    (docs_dir / "Guides").mkdir(parents=True, exist_ok=True)
+    (docs_dir / "Diagrams").mkdir(parents=True, exist_ok=True)
     output_pdf = Path(args.output_pdf) if args.output_pdf else (docs_dir / "MAUI-Learning-Book.pdf")
     output_pdf.parent.mkdir(parents=True, exist_ok=True)
+    output_html = docs_dir / "MAUI-Learning-Book.html"
 
     print(f"Rendering HTML document...")
     missing_images: list[str] = []

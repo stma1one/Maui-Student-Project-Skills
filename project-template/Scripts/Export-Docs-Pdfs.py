@@ -6,9 +6,9 @@ Cross-platform (Windows / macOS / Linux) standalone PDF exporter for .NET MAUI l
 and HTML visual diagrams.
 
 Converts:
-  - Every Markdown guide in `Learning/Guides/*.md` (excluding README.md) -> `Docs/<stem>.pdf`
-  - Every standalone HTML diagram in `Learning/Diagrams/*.html` -> `Docs/<stem>.pdf`
-  - Optional: `Learning/Mockups/*.html` when `--include-mockups` is passed
+  - Every Markdown guide in `Learning/Guides/*.md` (excluding README.md) -> `<MauiProjectDir>/Docs/Guides/<stem>.pdf` & `.html`
+  - Every standalone HTML diagram in `Learning/Diagrams/*.html` -> `<MauiProjectDir>/Docs/Diagrams/<stem>.pdf` & `.html`
+  - Optional: `Learning/Mockups/*.html` -> `<MauiProjectDir>/Docs/Mockups/<stem>.pdf` & `.html` when `--include-mockups` is passed
 
 Features:
   - Dynamic project-aware cover page per guide (zero hardcoded app names or personal metadata)
@@ -39,6 +39,27 @@ if sys.platform == "win32":
         sys.stderr.reconfigure(encoding="utf-8")
     except Exception:
         pass
+
+
+def find_maui_project_dir(project_root: Path) -> Path:
+    """Return the directory containing the main .NET MAUI .csproj (alongside Views/, ViewModels/, etc.)."""
+    excluded = {
+        "bin", "obj", ".git", ".vs", ".idea", ".agents", ".claude",
+        "node_modules", "Scripts", "Learning", "project-template", "companion-skills",
+    }
+    csprojs = [
+        p for p in sorted(project_root.rglob("*.csproj"))
+        if not any(part in excluded for part in p.parts)
+        and not p.stem.lower().endswith(".tests")
+        and not p.stem.lower().endswith("test")
+    ]
+    for cp in csprojs:
+        txt = cp.read_text(encoding="utf-8", errors="ignore")
+        if "<UseMaui>true</UseMaui>" in txt or "Microsoft.Maui.Controls" in txt:
+            return cp.parent
+    if csprojs:
+        return csprojs[0].parent
+    return project_root
 
 
 def detect_project_meta(project_root: Path) -> dict[str, str]:
@@ -321,13 +342,13 @@ def build_html_document(title: str, body_html: str, pygments_css: str) -> str:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Export individual MAUI Learning Guides and HTML diagrams to standalone PDFs under Docs/.")
-    parser.add_argument("--project-root", default=None, help="Path to MAUI project root (default: parent of Scripts/).")
-    parser.add_argument("--output-dir", default=None, help="Destination Docs directory (default: <project-root>/Docs).")
+    parser = argparse.ArgumentParser(description="Export individual MAUI Learning Guides and HTML diagrams to standalone PDF & HTML files under <MauiProjectDir>/Docs/.")
+    parser.add_argument("--project-root", default=None, help="Path to MAUI solution/repo root (default: parent of Scripts/).")
+    parser.add_argument("--output-dir", default=None, help="Destination Docs directory (default: <MauiProjectDir>/Docs).")
     parser.add_argument("--footer-text", default=None, help="Optional custom footer text.")
     parser.add_argument("--author", default="", help="Optional author/mentor name for guide cover pages.")
     parser.add_argument("--skip-covers", action="store_true", help="Omit cover pages on individual guide PDFs.")
-    parser.add_argument("--include-mockups", action="store_true", help="Also export Learning/Mockups/*.html to standalone PDFs.")
+    parser.add_argument("--include-mockups", action="store_true", help="Also export Learning/Mockups/*.html to standalone PDF & HTML files under Docs/Mockups/.")
     args = parser.parse_args()
 
     missing = [pkg for mod, pkg in (("markdown_it", "markdown-it-py"), ("pygments", "Pygments"), ("playwright", "Playwright")) if importlib.util.find_spec(mod) is None]
@@ -343,8 +364,12 @@ def main() -> int:
 
     project_root = Path(args.project_root).resolve() if args.project_root else Path(__file__).resolve().parent.parent
     learning_dir = project_root / "Learning"
-    docs_dir = Path(args.output_dir).resolve() if args.output_dir else (project_root / "Docs")
-    docs_dir.mkdir(parents=True, exist_ok=True)
+    maui_project_dir = find_maui_project_dir(project_root)
+    docs_dir = Path(args.output_dir).resolve() if args.output_dir else (maui_project_dir / "Docs")
+    docs_guides_dir = docs_dir / "Guides"
+    docs_diagrams_dir = docs_dir / "Diagrams"
+    docs_guides_dir.mkdir(parents=True, exist_ok=True)
+    docs_diagrams_dir.mkdir(parents=True, exist_ok=True)
 
     meta = detect_project_meta(project_root)
     footer_text = args.footer_text or f"ספר למידה והנדסה — {meta['app_name']} (.NET MAUI)"
@@ -374,13 +399,17 @@ def main() -> int:
 
     guides_dir = learning_dir / "Guides"
     md_files = [p for p in sorted(guides_dir.glob("*.md")) if p.name.lower() != "readme.md"] if guides_dir.is_dir() else []
-    html_files: list[Path] = []
+    html_jobs: list[tuple[Path, Path]] = []
     if (learning_dir / "Diagrams").is_dir():
-        html_files.extend(sorted((learning_dir / "Diagrams").glob("*.html")))
+        for p in sorted((learning_dir / "Diagrams").glob("*.html")):
+            html_jobs.append((p, docs_diagrams_dir))
     if args.include_mockups and (learning_dir / "Mockups").is_dir():
-        html_files.extend(sorted((learning_dir / "Mockups").glob("*.html")))
+        docs_mockups_dir = docs_dir / "Mockups"
+        docs_mockups_dir.mkdir(parents=True, exist_ok=True)
+        for p in sorted((learning_dir / "Mockups").glob("*.html")):
+            html_jobs.append((p, docs_mockups_dir))
 
-    if not md_files and not html_files:
+    if not md_files and not html_jobs:
         print(f"[INFO] No Markdown guides or HTML diagrams found under {learning_dir}.")
         return 0
 
@@ -409,12 +438,13 @@ def main() -> int:
                 if include_cover:
                     body_html = build_guide_cover_html(md_file.stem, title, meta, args.author, footer_text) + "\n" + body_html
 
-                temp_html = tmp_dir / f"{md_file.stem}.html"
-                temp_html.write_text(build_html_document(title, body_html, pygments_css), encoding="utf-8")
+                rendered_html = build_html_document(title, body_html, pygments_css)
+                target_html = docs_guides_dir / f"{md_file.stem}.html"
+                target_html.write_text(rendered_html, encoding="utf-8")
                 staged_pdf = tmp_dir / f"{md_file.stem}.pdf"
-                target_pdf = docs_dir / f"{md_file.stem}.pdf"
+                target_pdf = docs_guides_dir / f"{md_file.stem}.pdf"
 
-                page.goto(temp_html.resolve().as_uri(), wait_until="networkidle")
+                page.goto(target_html.resolve().as_uri(), wait_until="networkidle")
                 page.pdf(
                     path=str(staged_pdf),
                     format="A4",
@@ -424,19 +454,21 @@ def main() -> int:
                     footer_template=footer_html,
                     margin={"top": "14mm", "bottom": "18mm", "left": "12mm", "right": "12mm"},
                 )
-                rel_count = fix_relative_pdf_links(staged_pdf, docs_dir)
+                rel_count = fix_relative_pdf_links(staged_pdf, docs_guides_dir)
                 try:
                     shutil.copy2(staged_pdf, target_pdf)
                     rel_note = f", {rel_count} relative PDF links" if rel_count else ""
-                    print(f"  [MD -> PDF] {target_pdf.name} ({target_pdf.stat().st_size / 1024:.1f} KB{rel_note})")
+                    print(f"  [MD -> PDF+HTML] Guides/{target_pdf.name} ({target_pdf.stat().st_size / 1024:.1f} KB{rel_note}) & Guides/{target_html.name}")
                     exported += 1
                 except PermissionError:
                     print(f"  [LOCKED] Cannot overwrite '{target_pdf}' (open in PDF viewer). Close viewer and re-run.", file=sys.stderr)
 
-            for html_file in html_files:
+            for html_file, dest_dir in html_jobs:
+                target_html = dest_dir / html_file.name
+                shutil.copy2(html_file, target_html)
                 staged_pdf = tmp_dir / f"{html_file.stem}.pdf"
-                target_pdf = docs_dir / f"{html_file.stem}.pdf"
-                page.goto(html_file.resolve().as_uri(), wait_until="networkidle")
+                target_pdf = dest_dir / f"{html_file.stem}.pdf"
+                page.goto(target_html.resolve().as_uri(), wait_until="networkidle")
                 page.pdf(
                     path=str(staged_pdf),
                     format="A4",
@@ -449,14 +481,14 @@ def main() -> int:
                 )
                 try:
                     shutil.copy2(staged_pdf, target_pdf)
-                    print(f"  [HTML -> PDF] {target_pdf.name} ({target_pdf.stat().st_size / 1024:.1f} KB)")
+                    print(f"  [HTML -> PDF+HTML] {dest_dir.name}/{target_pdf.name} ({target_pdf.stat().st_size / 1024:.1f} KB) & {dest_dir.name}/{target_html.name}")
                     exported += 1
                 except PermissionError:
                     print(f"  [LOCKED] Cannot overwrite '{target_pdf}' (open in PDF viewer). Close viewer and re-run.", file=sys.stderr)
 
         browser.close()
 
-    print(f"[OK] Exported {exported} standalone PDF(s) into {docs_dir}")
+    print(f"[OK] Exported {exported} standalone guide/diagram PDF+HTML bundle(s) into {docs_dir}")
     return 0
 
 
