@@ -61,7 +61,6 @@ $minStableBaselines = @{
     "microsoft.net.test.sdk"         = "18.12.0"
     "coverlet.collector"             = "10.1.1"
     "sqlite-net-pcl"                 = "1.11.285"
-    "sqlitepclraw.bundle_green"      = "2.1.11"
     "sqlitenetextensions"            = "2.1.0"
     "sqlitenetextensions.async"      = "2.1.0"
 }

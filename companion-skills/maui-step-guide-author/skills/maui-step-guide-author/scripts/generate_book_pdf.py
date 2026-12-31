@@ -1205,11 +1205,16 @@ def fix_relative_pdf_links(pdf_path: Path, docs_dir: Path) -> int:
                 if kind == fitz.LINK_URI and uri.lower().startswith("file://") and uri.lower().split("#")[0].endswith(".pdf"):
                     parsed = urlparse(uri)
                     raw_path = unquote(parsed.path)
-                    if os.name == "nt" and raw_path.startswith("/") and len(raw_path) > 2 and raw_path[2] == ":":
+                    if os.name == "nt" and len(parsed.netloc) == 2 and parsed.netloc[1] == ":":
+                        raw_path = f"{parsed.netloc}{raw_path}"
+                    elif os.name == "nt" and raw_path.startswith("/") and len(raw_path) > 2 and raw_path[2] == ":":
                         raw_path = raw_path[1:]
                     target_path = Path(raw_path)
                 elif kind in (fitz.LINK_GOTOR, fitz.LINK_LAUNCH) and file_ref.lower().endswith(".pdf"):
-                    cand = Path(file_ref)
+                    raw_ref = unquote(file_ref)
+                    if os.name == "nt" and raw_ref.startswith("/") and len(raw_ref) > 2 and raw_ref[2] == ":":
+                        raw_ref = raw_ref[1:]
+                    cand = Path(raw_ref)
                     target_path = cand if cand.is_absolute() else (docs_dir / cand)
 
                 if target_path is not None:

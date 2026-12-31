@@ -6,6 +6,33 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [1.14.0] - 2027-01-01
+
+### Added
+- **Automatic Crow's-Foot SVG ERD Relationship Connectors (`Generate-Architecture-Diagrams.py` & companion `generate_architecture_diagrams.py`):**
+  - Upgraded `build_visual_erd_html()` with an automatic SVG overlay that routes orthogonal Crow's-Foot connectors directly between entity cards (`||` double-bar on the `1` / PK side, `o<` three-prong + hollow circle on the `0..N` / FK side, `||` for `1:1`), relationship label pills (`<fkCol> (1:N)`), PK/FK row highlighting, and a Crow's-Foot legend strip.
+  - Updated `scan_erd_entities()` to preserve all PK and FK columns (keeping up to 10 columns) and detect `[OneToOne]` vs `1:N` cardinality.
+  - Added `## 3. תרשים ישויות וקשרים (ERD)` section to `Architecture-Diagram-Prompts.md` when SQLite entity models are present.
+- **7 Lazy-Loaded Visual Reference Diagrams (`maui-step-guide-author/references/examples/ref-01..07.png`):**
+  - Added curated visual benchmarks covering Crow's-Foot ERD, multi-state graphics anatomy, physics/behavior tuning, MVVM lifecycle loop, binding/converter anatomy, real-time sequence flow, and AI JSON-to-UI mapping.
+  - Updated `references/html-mockup-guide.md` with the Lazy-Loaded Visual Reference Gallery table, SVG RTL isolation rules (`direction="ltr"` on English/code `<text>` elements inside `<svg>`), and mandatory Vision self-check (`read_file`) before embedding generated PNGs.
+- **4-Stage High-School Chapter Decomposition (`maui-step-guide-author/SKILL.md` & `references/guide-template.md`):**
+  - Standardized core chapter authoring as: (1) visual diagram *before* code → (2) micro-part code snippets with inline Hebrew comments + **"שיקול עיצובי"** callouts → (3) **"מה קורה אם אשנה את הערכים? (מעבדת ניסויים)"** parameter-tuning table → (4) complete assembled file (no `/* ... */` omissions) + explicit wiring (`MauiAppBuilderExtensions`, `AppShell`, `AndroidManifest`, `dotnet add package`) + verification + `Checkpoint`.
+  - Required **actual C# types** (`int`, `double`, `string`, `bool`, `ICommand`, `Task`, etc.) in every class member table instead of generic `"Property"` / `"Field"` / `"Method"` labels.
+
+### Changed
+- **Removed Unnecessary `SQLitePCLRaw.bundle_green` Baseline (`maui-specialist-guardrails.md`, `Validate-Maui-Version.ps1`, `Validate-Maui-Version.sh`):**
+  - `sqlite-net-pcl` (`>= 1.11.285`) already pulls its required SQLitePCLRaw dependency transitively; explicit `SQLitePCLRaw.bundle_green` is no longer recommended or required (avoids Android `XA4301` duplicate `libe_sqlite3.so` warnings and NuGet audit warnings).
+
+### Fixed
+- **Windows `LINK_GOTOR` Leading-Slash Relative PDF Links (`Export-Docs-Pdfs.py`, `Generate-Learning-Book-Pdf.py` & companion copies):**
+  - Stripped leading `/` before Windows drive letters in `LINK_GOTOR` / `LINK_LAUNCH` annotations (e.g. `/C:/Users/...`) and handled drive letters in `parsed.netloc` for `file://C:/...` URIs inside `fix_relative_pdf_links()`, fixing broken relative PDF links on Windows.
+
+### Teacher Upgrade Action
+- Run `Install-Skill.ps1 -Target Project -ProjectPath <path> -Upgrade` (or `Install-Skill.sh Project <path> --upgrade`) to refresh `Generate-Architecture-Diagrams.py`, `Validate-Maui-Version.*`, and the updated `maui-step-guide-author` companion skill with `references/examples/`.
+
+---
+
 ## [1.13.2] - 2026-12-31
 
 ### Fixed

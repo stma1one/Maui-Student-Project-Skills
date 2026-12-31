@@ -198,6 +198,7 @@ def scan_erd_entities(project_root: Path) -> list[dict[str, object]]:
         class_name = cm.group(2)
         columns: list[dict[str, str]] = []
         navs: list[dict[str, str]] = []
+        one_to_one_targets: set[str] = set()
         fk_count = 0
 
         for pm in prop_with_attrs_re.finditer(text):
@@ -213,27 +214,49 @@ def scan_erd_entities(project_root: Path) -> list[dict[str, object]]:
                 navs.append({"kind": "M:N", "name": pname, "attr": "[ManyToMany]", "target": re.sub(r".*<([^>]+)>", r"\1", ptype)})
                 continue
             if re.search(r"\[OneToOne\b", attrs_str):
-                navs.append({"kind": "1:1", "name": pname, "attr": "[OneToOne]", "target": ptype.rstrip("?")})
+                target_name = ptype.rstrip("?")
+                one_to_one_targets.add(target_name)
+                navs.append({"kind": "1:1", "name": pname, "attr": "[OneToOne]", "target": target_name})
                 continue
 
             fk_match = re.search(r"\[ForeignKey\(typeof\(([A-Za-z_][A-Za-z0-9_]*)\)\)\]", attrs_str)
             if re.search(r"\[PrimaryKey\b", attrs_str):
                 badge = "PK"
                 extra = f"{ptype}, AutoInc" if re.search(r"\[AutoIncrement\b", attrs_str) else ptype
+                columns.append({"badge": badge, "name": pname, "detail": extra, "ctype": ptype})
             elif fk_match:
                 badge = "FK"
                 fk_count += 1
-                extra = f"-> {fk_match.group(1)}.Id"
+                fk_target = fk_match.group(1)
+                extra = f"-> {fk_target}.Id"
+                columns.append({"badge": badge, "name": pname, "detail": extra, "ctype": ptype, "fk_target": fk_target})
             elif re.search(r"\[Unique\b", attrs_str):
                 badge = "UQ"
                 extra = f"Unique ({ptype})"
+                columns.append({"badge": badge, "name": pname, "detail": extra, "ctype": ptype})
             elif re.search(r"\[NotNull\b", attrs_str):
                 badge = "NN"
                 extra = ptype
+                columns.append({"badge": badge, "name": pname, "detail": extra, "ctype": ptype})
             else:
                 badge = "COL"
                 extra = ptype
-            columns.append({"badge": badge, "name": pname, "detail": extra})
+                columns.append({"badge": badge, "name": pname, "detail": extra, "ctype": ptype})
+
+        for col in columns:
+            if col["badge"] == "FK":
+                target_cls = col.get("fk_target", "")
+                col["card"] = "1:1" if target_cls in one_to_one_targets else "1:N"
+
+        # Always keep PK and FK columns even when a table has more than 10 columns
+        if len(columns) > 10:
+            key_indices = {i for i, c in enumerate(columns) if c["badge"] in {"PK", "FK"}}
+            kept_indices = set(key_indices)
+            for i in range(len(columns)):
+                if len(kept_indices) >= 10:
+                    break
+                kept_indices.add(i)
+            columns = [c for i, c in enumerate(columns) if i in kept_indices]
 
         if columns or navs:
             entities.append(
@@ -241,7 +264,7 @@ def scan_erd_entities(project_root: Path) -> list[dict[str, object]]:
                     "table": table_name,
                     "class_name": class_name,
                     "is_junction": fk_count >= 2,
-                    "columns": columns[:8],
+                    "columns": columns,
                     "navs": navs[:5],
                 }
             )
@@ -258,7 +281,7 @@ def build_erd_mermaid(entities: list[dict[str, object]]) -> str:
         lines.append(f"    {tname} {{")
         for col in e.get("columns", []):
             badge = col["badge"]
-            ctype = col["detail"].split(",")[0].split("->")[0].strip().replace("?", "") or "string"
+            ctype = str(col.get("ctype") or col["detail"].split(",")[0].split("->")[0].strip()).replace("?", "") or "string"
             if not re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", ctype):
                 ctype = "int" if badge in {"PK", "FK"} else "string"
             key_tok = " PK" if badge == "PK" else (" FK" if badge == "FK" else "")
@@ -279,21 +302,36 @@ def build_erd_mermaid(entities: list[dict[str, object]]) -> str:
 
 
 def build_visual_erd_html(entities: list[dict[str, object]]) -> str:
-    """Build a publication-grade visual ERD diagram (PK/FK/NN/UQ/COL badges, Navigation, relations, legend)."""
+    """Build a publication-grade visual ERD diagram with automatic SVG Crow's-Foot connectors."""
     palette = [
-        ("erd-blue", "צד ה-1 / ישות ראשית"),
-        ("erd-teal", "ישות מקושרת (1:N / M:N)"),
+        ("erd-blue", "צד ה-N / ישות מקושרת"),
+        ("erd-teal", "צד ה-1 / ישות ראשית"),
         ("erd-purple", "ישות (M:N)"),
         ("erd-indigo", "ישות נתונים"),
     ]
+    fk_targets = {
+        str(col.get("fk_target", ""))
+        for e in entities
+        for col in e.get("columns", [])
+        if col.get("badge") == "FK" and col.get("fk_target")
+    }
     cards: list[str] = []
     rel_badges: list[str] = []
     color_idx = 0
     for e in entities:
         tname = html.escape(str(e["table"]))
+        cname = html.escape(str(e["class_name"]))
+        is_parent = str(e["class_name"]) in fk_targets
+        has_fk = any(col.get("badge") == "FK" for col in e.get("columns", []))
         if e.get("is_junction"):
             cls = "erd-amber"
             role_label = "טבלת גישור (Junction)"
+        elif is_parent and not has_fk:
+            cls = "erd-teal"
+            role_label = "צד ה-1 (יחיד)"
+        elif has_fk:
+            cls = "erd-blue"
+            role_label = "צד ה-N (רבים)"
         else:
             cls, role_label = palette[color_idx % len(palette)]
             color_idx += 1
@@ -302,8 +340,22 @@ def build_visual_erd_html(entities: list[dict[str, object]]) -> str:
         for col in e.get("columns", []):
             b = html.escape(str(col["badge"]))
             b_cls = f"badge-{b.lower()}"
+            row_cls = "erd-row"
+            data_attrs = ""
+            if col["badge"] == "PK":
+                row_cls = "erd-row row-hi-pk"
+                data_attrs = ' data-erd-pk="true"'
+            elif col["badge"] == "FK" and col.get("fk_target"):
+                target_raw = str(col["fk_target"])
+                card_raw = str(col.get("card", "1:N"))
+                row_cls = "erd-row row-hi-fk"
+                data_attrs = (
+                    f' data-erd-fk-target="{html.escape(target_raw)}"'
+                    f' data-erd-fk-col="{html.escape(str(col["name"]))}"'
+                    f' data-erd-fk-card="{html.escape(card_raw)}"'
+                )
             col_rows.append(
-                f'<div class="erd-row" dir="ltr">'
+                f'<div class="{row_cls}" dir="ltr"{data_attrs}>'
                 f'<span class="erd-badge {b_cls}">{b}</span>'
                 f'<span class="erd-col-name">{html.escape(str(col["name"]))}</span>'
                 f'<span class="erd-col-type">{html.escape(str(col["detail"]))}</span>'
@@ -311,8 +363,9 @@ def build_visual_erd_html(entities: list[dict[str, object]]) -> str:
             )
             if col["badge"] == "FK" and "->" in str(col["detail"]):
                 target = str(col["detail"]).split("->")[1].strip().split(".")[0]
+                card_label = str(col.get("card", "1:N")).replace(":", " : ")
                 rel_badges.append(
-                    f'<span class="erd-rel-pill" dir="ltr"><strong>{html.escape(target)}</strong> 1 &#8212;&#8212; N <strong>{tname}</strong> ({html.escape(str(col["name"]))} FK)</span>'
+                    f'<span class="erd-rel-pill" dir="ltr"><strong>{html.escape(target)}</strong> {html.escape(card_label)} <strong>{tname}</strong> ({html.escape(str(col["name"]))} FK)</span>'
                 )
 
         nav_rows = []
@@ -330,15 +383,27 @@ def build_visual_erd_html(entities: list[dict[str, object]]) -> str:
         )
 
         cards.append(
-            f'<div class="erd-card {cls}">'
+            f'<div class="erd-card {cls}" data-erd-entity="{cname}" data-erd-table="{tname}">'
             f'<div class="erd-header"><span class="erd-title" dir="ltr">{tname}</span><span class="erd-role">{role_label}</span></div>'
             f'<div class="erd-body">{"".join(col_rows)}{nav_block}</div>'
             f'</div>'
         )
 
-    rel_strip = (
-        f'<div class="erd-rel-strip"><span class="erd-rel-title">קשרי מפתחות זרים (1:N / M:N):</span> {"".join(rel_badges)}</div>'
-        if rel_badges else ""
+    n_entities = len(entities)
+    if n_entities <= 1:
+        grid_cls = "erd-cards erd-cards-1"
+    elif n_entities == 2:
+        grid_cls = "erd-cards erd-cards-2"
+    else:
+        grid_cls = "erd-cards erd-cards-n"
+
+    crows_legend = (
+        '<div class="erd-crows-legend">'
+        '<div><strong>סימון Crow&#39;s Foot:</strong> '
+        '<span class="erd-sym-pill" dir="ltr">||</span> בדיוק אחד (חובה) &nbsp;&nbsp; '
+        '<span class="erd-sym-pill" dir="ltr">o&lt;</span> אפס או רבים</div>'
+        + (f'<div class="erd-fk-pills">{"".join(rel_badges)}</div>' if rel_badges else "")
+        + '</div>'
     )
     notes = (
         '<div class="erd-notes">'
@@ -347,7 +412,14 @@ def build_visual_erd_html(entities: list[dict[str, object]]) -> str:
         '<div class="erd-note"><strong>CascadeOperation</strong><div>קובע מה קורה לישויות ילדים בעת קריאה/שמירה/מחיקה (<code dir="ltr">CascadeRead</code>, <code dir="ltr">CascadeInsert</code>, <code dir="ltr">CascadeDelete</code>).</div></div>'
         '</div>'
     )
-    return f'<div class="diagram-visual"><div class="erd-grid">{"".join(cards)}</div>{rel_strip}{notes}</div>'
+    return (
+        '<div class="diagram-visual">'
+        '<div class="erd-stage">'
+        f'<div class="{grid_cls}">{"".join(cards)}</div>'
+        '<svg class="erd-svg-overlay" xmlns="http://www.w3.org/2000/svg"></svg>'
+        '</div>'
+        f'{crows_legend}{notes}</div>'
+    )
 
 
 def scan_screen_flow(project_root: Path) -> tuple[list[str], list[tuple[str, str, str]]]:
@@ -804,6 +876,7 @@ def main() -> int:
     flow_path.write_text(flow_mmd, encoding="utf-8")
 
     erd_section_html = ""
+    erd_mmd = ""
     if erd_entities:
         erd_mmd = build_erd_mermaid(erd_entities)
         erd_path.write_text(erd_mmd, encoding="utf-8")
@@ -814,6 +887,169 @@ def main() -> int:
             f'      {visual_erd}\n'
             '    </section>'
         )
+
+    erd_script = r"""<script>
+(function () {
+  var SVG_NS = "http://www.w3.org/2000/svg";
+  function el(tag, attrs, text) {
+    var node = document.createElementNS(SVG_NS, tag);
+    Object.keys(attrs || {}).forEach(function (k) { node.setAttribute(k, String(attrs[k])); });
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+  function drawOneMarker(svg, x, y, dir, color, label) {
+    // dir = +1 means line goes right away from target card; -1 means line goes left away from target card
+    var x1 = x + dir * 10;
+    var x2 = x + dir * 20;
+    svg.appendChild(el("line", { x1: x1, y1: y - 11, x2: x1, y2: y + 11, stroke: color, "stroke-width": 3, "stroke-linecap": "round" }));
+    svg.appendChild(el("line", { x1: x2, y1: y - 11, x2: x2, y2: y + 11, stroke: color, "stroke-width": 3, "stroke-linecap": "round" }));
+    var tx = x + dir * 15;
+    svg.appendChild(el("text", { x: tx, y: y - 17, "text-anchor": "middle", "font-size": 12.5, "font-weight": 800, fill: color, direction: "ltr", "font-family": "Consolas, monospace" }, label || "1"));
+  }
+  function drawZeroManyMarker(svg, x, y, dir, color) {
+    // Crow's foot touching the FK card edge at x, fanning back into corridor by dir
+    var prongX = x + dir * 22;
+    var circleX = x + dir * 32;
+    svg.appendChild(el("line", { x1: x, y1: y, x2: prongX, y2: y - 12, stroke: color, "stroke-width": 2.8, "stroke-linecap": "round" }));
+    svg.appendChild(el("line", { x1: x, y1: y, x2: prongX, y2: y + 12, stroke: color, "stroke-width": 2.8, "stroke-linecap": "round" }));
+    svg.appendChild(el("line", { x1: x, y1: y, x2: circleX, y2: y, stroke: color, "stroke-width": 2.8, "stroke-linecap": "round" }));
+    svg.appendChild(el("circle", { cx: circleX, cy: y, r: 5.5, fill: "#ffffff", stroke: color, "stroke-width": 2.6 }));
+    svg.appendChild(el("text", { x: x + dir * 20, y: y - 17, "text-anchor": "middle", "font-size": 12, "font-weight": 800, fill: color, direction: "ltr", "font-family": "Consolas, monospace" }, "0..N"));
+  }
+  function drawErdLinks() {
+    var stage = document.querySelector(".erd-stage");
+    if (!stage) return;
+    var svg = stage.querySelector(".erd-svg-overlay");
+    if (!svg) return;
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    var stageRect = stage.getBoundingClientRect();
+    var w = Math.max(stage.offsetWidth, Math.ceil(stageRect.width));
+    var h = Math.max(stage.offsetHeight, Math.ceil(stageRect.height));
+    if (!w || !h) return;
+    svg.setAttribute("viewBox", "0 0 " + w + " " + h);
+    svg.setAttribute("width", String(w));
+    svg.setAttribute("height", String(h));
+
+    var fkRows = stage.querySelectorAll("[data-erd-fk-target]");
+    var edgeIdx = 0;
+    fkRows.forEach(function (fkRow) {
+      var targetName = fkRow.getAttribute("data-erd-fk-target");
+      var fkCol = fkRow.getAttribute("data-erd-fk-col") || "FK";
+      var cardKind = fkRow.getAttribute("data-erd-fk-card") || "1:N";
+      var srcCard = fkRow.closest(".erd-card");
+      var tgtCard = stage.querySelector('.erd-card[data-erd-entity="' + targetName + '"]');
+      if (!srcCard || !tgtCard || srcCard === tgtCard) return;
+
+      var tgtRow = tgtCard.querySelector('[data-erd-pk="true"]') || tgtCard.querySelector(".erd-header") || tgtCard;
+      var sCardR = srcCard.getBoundingClientRect();
+      var tCardR = tgtCard.getBoundingClientRect();
+      var sRowR = fkRow.getBoundingClientRect();
+      var tRowR = tgtRow.getBoundingClientRect();
+
+      var sy = (sRowR.top + sRowR.bottom) / 2 - stageRect.top;
+      var ty = (tRowR.top + tRowR.bottom) / 2 - stageRect.top;
+
+      var sLeft = sCardR.left - stageRect.left;
+      var sRight = sCardR.right - stageRect.left;
+      var tLeft = tCardR.left - stageRect.left;
+      var tRight = tCardR.right - stageRect.left;
+
+      var offset = (edgeIdx % 3 - 1) * 16;
+      var sx, tx, sDir, tDir, pathD, pillX, pillY, minPillX = 4, maxPillX = w - 4;
+
+      if (sRight < tLeft - 24) {
+        // Source card is to the left of Target card
+        sx = sRight; sDir = 1;
+        tx = tLeft; tDir = -1;
+        var midX = (sx + tx) / 2 + offset;
+        pathD = "M " + sx + " " + sy + " L " + midX + " " + sy + " L " + midX + " " + ty + " L " + tx + " " + ty;
+        pillX = midX;
+        pillY = Math.max(sy, ty) + 40;
+        minPillX = sRight + 10;
+        maxPillX = tLeft - 10;
+      } else if (tRight < sLeft - 24) {
+        // Target card is to the left of Source card
+        sx = sLeft; sDir = -1;
+        tx = tRight; tDir = 1;
+        var midX2 = (sx + tx) / 2 + offset;
+        pathD = "M " + sx + " " + sy + " L " + midX2 + " " + sy + " L " + midX2 + " " + ty + " L " + tx + " " + ty;
+        pillX = midX2;
+        pillY = Math.max(sy, ty) + 40;
+        minPillX = tRight + 10;
+        maxPillX = sLeft - 10;
+      } else {
+        // Cards stacked vertically: route around the right corridor
+        sx = sRight; sDir = 1;
+        tx = tRight; tDir = 1;
+        var railX = Math.max(sRight, tRight) + 46 + (edgeIdx % 3) * 20;
+        if (railX > w - 12) {
+          sx = sLeft; sDir = -1;
+          tx = tLeft; tDir = -1;
+          railX = Math.min(sLeft, tLeft) - 46 - (edgeIdx % 3) * 20;
+        }
+        pathD = "M " + sx + " " + sy + " L " + railX + " " + sy + " L " + railX + " " + ty + " L " + tx + " " + ty;
+        pillX = railX;
+        pillY = (sy + ty) / 2;
+      }
+
+      svg.appendChild(el("path", {
+        d: pathD,
+        fill: "none",
+        stroke: "#1e40af",
+        "stroke-width": 3,
+        "stroke-linecap": "round",
+        "stroke-linejoin": "round"
+      }));
+
+      // Target side is always 1 (||)
+      drawOneMarker(svg, tx, ty, tDir, "#0d9488", "1");
+      // Source FK side is 0..N (o<) or 1 (||) for 1:1
+      if (cardKind === "1:1") {
+        drawOneMarker(svg, sx, sy, sDir, "#1e40af", "1");
+      } else {
+        drawZeroManyMarker(svg, sx, sy, sDir, "#1e40af");
+      }
+
+      // Relationship pill label (kept clear of line & cards)
+      var label = fkCol + " (" + cardKind + ")";
+      var pillW = Math.max(96, label.length * 6.4 + 18);
+      var pillH = 26;
+      var clampedX = (maxPillX - minPillX >= pillW)
+        ? Math.max(minPillX + pillW / 2, Math.min(maxPillX - pillW / 2, pillX))
+        : Math.max(pillW / 2 + 4, Math.min(w - pillW / 2 - 4, pillX));
+      var clampedY = Math.max(pillH / 2 + 4, Math.min(h - pillH / 2 - 4, pillY));
+      svg.appendChild(el("rect", {
+        x: clampedX - pillW / 2,
+        y: clampedY - pillH / 2,
+        width: pillW,
+        height: pillH,
+        rx: 7,
+        fill: "#dbeafe",
+        stroke: "#2563eb",
+        "stroke-width": 1.6
+      }));
+      svg.appendChild(el("text", {
+        x: clampedX,
+        y: clampedY + 4,
+        "text-anchor": "middle",
+        "font-size": 10.5,
+        "font-weight": 700,
+        fill: "#1e3a8a",
+        direction: "ltr",
+        "font-family": "Consolas, monospace"
+      }, label));
+
+      edgeIdx += 1;
+    });
+  }
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", drawErdLinks);
+  } else {
+    drawErdLinks();
+  }
+  window.addEventListener("load", drawErdLinks);
+})();
+</script>"""
 
     html_content = f"""<!DOCTYPE html>
 <html lang="he" dir="rtl">
@@ -898,20 +1134,27 @@ def main() -> int:
     .sf-vm-pill {{ text-align: center; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 8px; padding: 4px 8px; font-family: Consolas, monospace; font-size: 11.5px; font-weight: 700; color: #0f172a; margin-bottom: 8px; }}
     .sf-bullets {{ margin: 0; padding-inline-start: 18px; font-size: 11.5px; color: #334155; line-height: 1.5; }}
     .sf-shared-strip {{ margin-top: 12px; padding: 8px 14px; background: #f0fdfa; border: 1.5px solid #5eead4; border-radius: 10px; text-align: center; font-size: 12px; color: #134e4a; font-weight: 600; }}
-    /* Visual ERD Cards */
-    .erd-grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 16px; }}
-    .erd-card {{ background: #ffffff; border: 2px solid #334155; border-radius: 12px; overflow: hidden; }}
+    /* Visual ERD Cards + Crow's-Foot SVG Overlay */
+    .erd-stage {{ position: relative; padding: 18px 12px 26px 12px; }}
+    .erd-cards {{ display: grid; gap: 80px 230px; align-items: start; direction: ltr; }}
+    .erd-cards-1 {{ grid-template-columns: minmax(300px, 480px); justify-content: center; }}
+    .erd-cards-2 {{ grid-template-columns: repeat(2, minmax(290px, 1fr)); }}
+    .erd-cards-n {{ grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 96px 190px; }}
+    .erd-svg-overlay {{ position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; z-index: 3; }}
+    .erd-card {{ position: relative; z-index: 2; background: #ffffff; border: 2.5px solid #334155; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 12px rgba(15,23,42,0.08); }}
     .erd-blue {{ border-color: #2563eb; }} .erd-blue .erd-header {{ background: #2563eb; }}
     .erd-teal {{ border-color: #0d9488; }} .erd-teal .erd-header {{ background: #0d9488; }}
     .erd-purple {{ border-color: #7c3aed; }} .erd-purple .erd-header {{ background: #7c3aed; }}
     .erd-amber {{ border-color: #d97706; }} .erd-amber .erd-header {{ background: #d97706; }}
     .erd-indigo {{ border-color: #4f46e5; }} .erd-indigo .erd-header {{ background: #4f46e5; }}
-    .erd-header {{ padding: 8px 12px; color: #ffffff; display: flex; justify-content: space-between; align-items: center; }}
-    .erd-title {{ font-weight: 800; font-size: 14px; font-family: Consolas, monospace; }}
-    .erd-role {{ font-size: 10.5px; background: rgba(255,255,255,0.22); padding: 2px 8px; border-radius: 999px; }}
-    .erd-body {{ padding: 8px 10px; }}
-    .erd-row {{ display: flex; align-items: center; gap: 8px; padding: 4px 2px; border-bottom: 1px solid #f1f5f9; font-family: Consolas, monospace; font-size: 11.5px; }}
+    .erd-header {{ padding: 9px 13px; color: #ffffff; display: flex; justify-content: space-between; align-items: center; gap: 8px; }}
+    .erd-title {{ font-weight: 800; font-size: 14.5px; font-family: Consolas, monospace; direction: ltr; }}
+    .erd-role {{ font-size: 10.5px; background: rgba(255,255,255,0.22); padding: 2px 8px; border-radius: 999px; direction: rtl; white-space: nowrap; }}
+    .erd-body {{ padding: 6px 10px 8px 10px; }}
+    .erd-row {{ display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-bottom: 1px solid #f1f5f9; font-family: Consolas, monospace; font-size: 11.5px; border-radius: 4px; }}
     .erd-row:last-child {{ border-bottom: none; }}
+    .row-hi-pk {{ background: #fefce8; }}
+    .row-hi-fk {{ background: #eff6ff; }}
     .erd-badge {{ font-size: 9.5px; font-weight: 800; padding: 1px 6px; border-radius: 4px; min-width: 30px; text-align: center; }}
     .badge-pk {{ background: #fef08a; color: #854d0e; border: 1px solid #eab308; }}
     .badge-fk {{ background: #dbeafe; color: #1e40af; border: 1px solid #60a5fa; }}
@@ -922,9 +1165,10 @@ def main() -> int:
     .erd-col-name {{ font-weight: 700; color: #0f172a; flex: 1; }}
     .erd-col-type {{ color: #64748b; font-size: 10.5px; }}
     .erd-nav-head {{ margin-top: 8px; padding-top: 6px; border-top: 1px dashed #cbd5e1; font-size: 10.5px; font-weight: 700; color: #475569; margin-bottom: 4px; }}
-    .erd-rel-strip {{ margin-top: 12px; padding: 8px 12px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 11.5px; }}
-    .erd-rel-title {{ font-weight: 700; color: #0f172a; }}
-    .erd-rel-pill {{ background: #ffffff; border: 1px solid #94a3b8; border-radius: 6px; padding: 2px 8px; font-family: Consolas, monospace; direction: ltr; unicode-bidi: isolate; }}
+    .erd-crows-legend {{ margin-top: 12px; padding: 9px 14px; background: #f8fafc; border: 1.5px solid #cbd5e1; border-radius: 10px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; align-items: center; font-size: 12px; color: #334155; }}
+    .erd-sym-pill {{ display: inline-block; font-family: Consolas, monospace; font-weight: 800; background: #e2e8f0; color: #0f172a; padding: 1px 7px; border-radius: 5px; direction: ltr; unicode-bidi: isolate; }}
+    .erd-fk-pills {{ display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }}
+    .erd-rel-pill {{ background: #ffffff; border: 1px solid #94a3b8; border-radius: 6px; padding: 2px 8px; font-family: Consolas, monospace; font-size: 11px; direction: ltr; unicode-bidi: isolate; }}
     .erd-notes {{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 12px; }}
     .erd-note {{ background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 10px; font-size: 11px; color: #334155; line-height: 1.45; }}
     .erd-note strong {{ display: block; color: #0f172a; margin-bottom: 3px; font-size: 11.5px; }}
@@ -959,6 +1203,7 @@ def main() -> int:
       {visual_uml}
     </section>{erd_section_html}
   </main>
+  {erd_script}
 </body>
 </html>
 """
@@ -968,11 +1213,26 @@ def main() -> int:
 
     flow_img_md = "\n![תרשים זרימת מסכים (Screen Flow)](../Images/Screen-Flow.png)\n" if (images_dir / "Screen-Flow.png").is_file() else ""
     uml_img_md = "\n![תרשים מחלקות (UML Class Diagram)](../Images/Architecture-UML.png)\n" if (images_dir / "Architecture-UML.png").is_file() else ""
+    erd_img_md = "\n![תרשים ישויות וקשרים (ERD)](../Images/Architecture-ERD.png)\n" if (images_dir / "Architecture-ERD.png").is_file() else ""
+    erd_prompts_md = ""
+    if erd_entities and erd_mmd:
+        erd_prompts_md = f"""
+---
+
+## 3. תרשים ישויות וקשרים (ERD)
+{erd_img_md}
+```mermaid
+{erd_mmd.strip()}
+```
+
+### פרומפט שמור ליצירת תרשים ה-ERD בעיצוב גרפי:
+> צור תרשים קשרי ישויות (ERD) בסימון Crow's Foot (`||` = בדיוק אחד, `o<` = אפס או רבים) עבור מסד הנתונים SQLite של הפרויקט, כולל סימון `PK`, `FK`, וקווים ברורים בין הטבלאות לפי הגדרת ה-Mermaid שלעיל.
+"""
 
     prompts_md = f"""# תרשימי ארכיטקטורה ופרומפטים לתיק הפרויקט (883589)
 
 קובץ זה נוצר אוטומטית מתוך קוד הפרויקט על ידי `Generate-Architecture-Diagrams.py`.
-הוא מכיל את **תרשים זרימת המסכים (Screen Flow Diagram)** ואת **תרשים המחלקות (UML Class Diagram)** — כולל **תמונות PNG ויזואליות מוכנות** (`Learning/Images/Screen-Flow.png` ו-`Learning/Images/Architecture-UML.png`) — לשילוב בפרק **"מבנה / ארכיטקטורה של הפרויקט"** בתיק הפרויקט ובספר הלמידה (`MAUI-Learning-Book.pdf`).
+הוא מכיל את **תרשים זרימת המסכים (Screen Flow Diagram)**, את **תרשים המחלקות (UML Class Diagram)** ואת **תרשים ה-ERD** (כשקיימים מודלי SQLite) — כולל **תמונות PNG ויזואליות מוכנות** (`Learning/Images/Screen-Flow.png`, `Learning/Images/Architecture-UML.png`, ו-`Learning/Images/Architecture-ERD.png`) — לשילוב בפרק **"מבנה / ארכיטקטורה של הפרויקט"** בתיק הפרויקט ובספר הלמידה (`MAUI-Learning-Book.pdf`).
 
 ---
 
@@ -995,7 +1255,7 @@ def main() -> int:
 
 ### פרומפט שמור ליצירת תרשים ה-UML בעיצוב גרפי:
 > צור תרשים מחלקות UML תקני (UML Class Diagram) המחולק לשכבות MVVM (`Models`, `Services`, `ViewModels`, `Views`) עבור פרויקט ה-.NET MAUI, כולל קשרי ירושה (`<|--`), הכלה, והזרקת תלויות בבנאי (`..> DI`), בהתבסס על הגדרת ה-Mermaid שלעיל.
-"""
+{erd_prompts_md}"""
     prompts_path.write_text(prompts_md, encoding="utf-8")
 
     print(f"Generated Screen Flow Diagram: {flow_path}")

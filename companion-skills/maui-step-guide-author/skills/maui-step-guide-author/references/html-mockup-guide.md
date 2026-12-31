@@ -172,6 +172,36 @@ For every core feature (e.g., UI -> ViewModel -> Service -> SQLite / REST API / 
 </html>
 ```
 
+## Visual Reference Gallery (Lazy-Loaded Examples)
+
+Seven verified reference diagrams live in `references/examples/` as visual quality benchmarks for Hebrew K12 `.NET MAUI` guides.
+
+> **Lazy Loading Rule (IMPORTANT):** Do **not** read all 7 images upfront. Open **only the single matching reference image** with `read_file` when authoring that specific diagram type.
+
+| File | Diagram Pattern | When to Read (`read_file`) |
+| :--- | :--- | :--- |
+| `references/examples/ref-01-erd-crowsfoot.png` | Crow's-Foot SVG ERD (`1:N` / `1:1` connectors, `||` & `o<` markers, FK pills, legend) | When authoring or reviewing SQLite / `SQLiteNetExtensions` ERD diagrams |
+| `references/examples/ref-02-states-and-anatomy.png` | Multi-state visual breakdown & annotated canvas/screen anatomy | When explaining `GraphicsView` / `IDrawable` states, touch gestures, or multi-state UI |
+| `references/examples/ref-03-behavior-and-tuning.png` | Physics/logic vector forces, thresholds, and geometry decomposition | When explaining physics, math, collision rules, or tunable constants before code |
+| `references/examples/ref-04-mvvm-lifecycle.png` | MVVM data/command loop between `Page`, `ViewModel`, `Engine`/`Service`, and redraw | When illustrating `INotifyPropertyChanged`, `ICommand`, `CanExecute`, or game/UI loops |
+| `references/examples/ref-05-binding-converters-anatomy.png` | XAML Binding & `IValueConverter` anatomy from Model property to styled UI control | When teaching `DataTemplate`, compiled bindings (`x:DataType`), or converters |
+| `references/examples/ref-06-sequence-flow.png` | Cross-service real-time / network message sequence flow | When documenting SignalR, REST API, WebSocket, or client-server protocols |
+| `references/examples/ref-07-ai-json-mapping.png` | Structured AI JSON response mapped side-by-side to C# DTOs and UI cards | When documenting `Microsoft.Extensions.AI` structured JSON output (`AI-1` / `AI-2`) |
+
+### SVG RTL Text & Arrow Isolation Rules (Critical)
+
+1. Inside `<svg>` embedded in `dir="rtl"` HTML, Chromium mirrors punctuation and collapses spacing for mixed Hebrew/English strings unless isolated. Always set `direction="ltr"` (and `text-anchor="start"` where appropriate) on English, code, and numeric `<text>` elements (for example: `0..N`, `Invalidate()`, `#FACC15`, `X: 36..64`).
+2. Keep arrow shafts, connector paths, and leader lines strictly clear of callout box borders (`>= 12px` clearance) so labels never touch stroke edges.
+3. Prefer explicit pixel coordinates and `box-sizing: border-box` in custom SVG/HTML diagrams so text wraps predictably across Windows, macOS, and Linux Chromium builds.
+
+### Mandatory Vision Self-Check Before Embedding
+
+After rendering any diagram PNG (whether via `Capture-Mockup-Blocks.py`, `Generate-Architecture-Diagrams.py`, or a custom diagram script), **always open the generated PNG with `read_file`** (Vision inspection) before embedding it in a guide or compiling the PDF. Verify:
+- Zero overlapping text or colliding legend lines
+- Zero clipped labels or off-canvas edges
+- Correct LTR arrow/punctuation direction for code identifiers and cardinalities (`1`, `0..N`, `->`)
+- Crisp contrast suitable for A4 print PDF
+
 ## Cross-Cutting Architecture Overview Template (Layers + Side Infrastructure)
 
 When documenting a multi-layer stage or milestone, you may also author `Learning/Mockups/<Stage>-Architecture.html` combining horizontal layers (`Views + ViewModels` -> `Services` -> `Provider / Persistence`) with a right/left **Cross-Cutting Infrastructure** sidebar (`Configuration`, `SecureStorage / Essentials`, `Error Handling`, `DI Container`) and a bottom *"למה זה בנוי כך?"* rationale box, captured with `--viewport-width 1120`.

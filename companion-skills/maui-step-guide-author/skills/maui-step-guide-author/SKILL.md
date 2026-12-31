@@ -32,7 +32,15 @@ For an existing project, first record facts: solution/projects, relevant screens
 
 ## Chapter Contract
 
-Read `references/guide-template.md` whenever authoring a screen chapter, and read `references/bagrut-portfolio-structure.md` when structuring or reviewing the full 8-chapter Ministry of Education Project Portfolio (תיק פרויקט — 883589). Keep each chapter source-grounded and give every code or UI block this compact contract:
+Read `references/guide-template.md` whenever authoring a screen chapter, and read `references/bagrut-portfolio-structure.md` when structuring or reviewing the full 8-chapter Ministry of Education Project Portfolio (תיק פרויקט — 883589). Follow the **4-stage high-school chapter standard**:
+1. **Visual Diagram First:** Show an annotated diagram of states, forces/coordinates, MVVM loop, binding anatomy, sequence flow, or JSON mapping *before* code.
+2. **Micro-Part Snippets + "שיקול עיצובי" Callouts:** Break each class into focused micro-parts with inline Hebrew comments explaining *why*, paired with design-decision callouts.
+3. **Parameter Tuning Lab ("מעבדת ניסויים"):** Include a concise table (`פרמטר וערך נוכחי` | `הגדלת הערך` | `הקטנת הערך`) wherever tunable constants exist.
+4. **Complete Assembled File + Explicit Wiring:** Provide the full assembled class/file (no `/* ... */` omissions for core files), explicit DI/Shell/Manifest/NuGet wiring, evidence, and student checkpoint.
+
+Always list **actual C# types** (`int`, `double`, `string`, `bool`, `ICommand`, `Task`, etc.) in every class member table — never generic `"Property"` / `"Field"` / `"Method"` labels.
+
+Keep each chapter source-grounded and give every code or UI block this compact contract:
 
 1. **Goal and visible result**: what changes for the user or learner.
 2. **Where it belongs**: exact file/layer and why that layer owns it.
@@ -82,8 +90,9 @@ Read the relevant bundled scripts only when generating artifacts:
 - `scripts/generate_book_pdf.py` compiles the Markdown book and guides.
 - `scripts/export_docs_pdfs.py` (`Scripts/Export-Docs-Pdfs.ps1/.sh/.py`) exports individual `Learning/Guides/*.md` chapters into `<MauiProjectDir>/Docs/Guides/*.{pdf,html}` and standalone `Learning/Diagrams/*.html` diagrams into `<MauiProjectDir>/Docs/Diagrams/*.{pdf,html}` (alongside `Views/` and `ViewModels/`) with clickable relative `LINK_URI` links. `Learning/` at the solution root remains unchanged.
 - `scripts/validate_learning_book.py` validates the generated HTML and PDF.
-- `scripts/generate_architecture_diagrams.py` scans the project's C#/XAML files to generate `Learning/Diagrams/Screen-Flow.mmd`, `Learning/Diagrams/Architecture-UML.mmd`, `Learning/Diagrams/Architecture-ERD.mmd` (when SQLite/entity models exist), `Learning/Diagrams/Architecture-Diagram-Prompts.md`, `Learning/Diagrams/Architecture-Preview.html`, and publication-ready visual PNGs (`Learning/Images/Architecture-Overview.png`, `Screen-Flow.png`, `Architecture-UML.png`, and `Architecture-ERD.png`).
+- `scripts/generate_architecture_diagrams.py` scans the project's C#/XAML files to generate `Learning/Diagrams/Screen-Flow.mmd`, `Learning/Diagrams/Architecture-UML.mmd`, `Learning/Diagrams/Architecture-ERD.mmd` (when SQLite/entity models exist), `Learning/Diagrams/Architecture-Diagram-Prompts.md`, `Learning/Diagrams/Architecture-Preview.html`, and publication-ready visual PNGs (`Learning/Images/Architecture-Overview.png`, `Screen-Flow.png`, `Architecture-UML.png`, and `Architecture-ERD.png` with automatic SVG Crow's-Foot `||` / `o<` FK relationship connectors).
 - For core features requiring a step-by-step **Data Flow / Sequence Diagram** (`UI & Data` -> `Service / C#` -> `DB / External API`), use the 3-Lane Color-Coded Data Flow HTML template in `references/html-mockup-guide.md` (`Learning/Mockups/<Feature>-DataFlow.html` + `Capture-Mockup-Blocks.py --viewport-width 1120`).
+- **Lazy-Loaded Visual Reference Gallery (`references/examples/ref-01..07.png`):** When creating a diagram PNG, read *only* the single matching reference image from `references/examples/` (see the mapping table in `references/html-mockup-guide.md`) and follow the SVG RTL isolation rules (`direction="ltr"` on English/code `<text>` elements) plus mandatory Vision self-check (`read_file`) before embedding.
 - `scripts/validate_bagrut_compliance.py` validates `Learning/Bagrut-Compliance.md` and `Learning/AI-And-External-Code-Attribution.md`.
 - `scripts/requirements-learning-book.txt` lists Python dependencies.
 

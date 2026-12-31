@@ -1,7 +1,7 @@
 # Package Manifest
 
 Package: MAUI K12 Baton Workflow Skill
-Version: 1.13.2
+Version: 1.14.0
 Status: classroom-ready
 
 > **Single Source of Truth:** The canonical package version lives in [`VERSION`](VERSION). For release notes and teacher upgrade instructions, see [`CHANGELOG.md`](CHANGELOG.md). For Semantic Versioning, breaking-change rules, and the unified lockstep policy for `maui-step-guide-author`, see [`VERSIONING.md`](VERSIONING.md).
@@ -10,7 +10,7 @@ Status: classroom-ready
 
 Reusable agent workflow for .NET MAUI high-school student projects. It prevents coding agents from overwhelming students by splitting feature work into planning, confirmation, concept teaching, ownership negotiation, execution, code learning review, and verification stages, with optional live MAUI DevFlow runtime verification (when installed and supported on the active target platform), Ministry of Education 5-unit (883589) compliance tracking, and source-grounded Hebrew learning books and validated PDF compilation (`Docs/MAUI-Learning-Book.pdf`).
 
-## Complete Package File Inventory (105 Files)
+## Complete Package File Inventory (112 Files)
 
 ```text
 .gitattributes
@@ -38,6 +38,13 @@ companion-skills/maui-step-guide-author/scripts/Install-Skill.sh
 companion-skills/maui-step-guide-author/skills/maui-step-guide-author/SKILL.md
 companion-skills/maui-step-guide-author/skills/maui-step-guide-author/evals/evals.json
 companion-skills/maui-step-guide-author/skills/maui-step-guide-author/references/bagrut-portfolio-structure.md
+companion-skills/maui-step-guide-author/skills/maui-step-guide-author/references/examples/ref-01-erd-crowsfoot.png
+companion-skills/maui-step-guide-author/skills/maui-step-guide-author/references/examples/ref-02-states-and-anatomy.png
+companion-skills/maui-step-guide-author/skills/maui-step-guide-author/references/examples/ref-03-behavior-and-tuning.png
+companion-skills/maui-step-guide-author/skills/maui-step-guide-author/references/examples/ref-04-mvvm-lifecycle.png
+companion-skills/maui-step-guide-author/skills/maui-step-guide-author/references/examples/ref-05-binding-converters-anatomy.png
+companion-skills/maui-step-guide-author/skills/maui-step-guide-author/references/examples/ref-06-sequence-flow.png
+companion-skills/maui-step-guide-author/skills/maui-step-guide-author/references/examples/ref-07-ai-json-mapping.png
 companion-skills/maui-step-guide-author/skills/maui-step-guide-author/references/guide-template.md
 companion-skills/maui-step-guide-author/skills/maui-step-guide-author/references/html-mockup-guide.md
 companion-skills/maui-step-guide-author/skills/maui-step-guide-author/scripts/capture_mockup_blocks.py
@@ -131,7 +138,7 @@ maui-k12-baton-workflow
 Companion Skill (Unified Lockstep Version):
 
 ```text
-maui-step-guide-author (v1.13.2)
+maui-step-guide-author (v1.14.0)
 ```
 
 ## Required Target Project Files (Installed by `Install-Skill`)
@@ -145,6 +152,7 @@ AGENTS.md
 .agents/skills/maui-k12-baton-workflow/references/student-capability-gates.md
 .agents/skills/maui-step-guide-author/SKILL.md
 .agents/skills/maui-step-guide-author/references/bagrut-portfolio-structure.md
+.agents/skills/maui-step-guide-author/references/examples/*
 .agents/skills/maui-step-guide-author/references/guide-template.md
 .agents/skills/maui-step-guide-author/references/html-mockup-guide.md
 .agents/skills/maui-step-guide-author/scripts/*

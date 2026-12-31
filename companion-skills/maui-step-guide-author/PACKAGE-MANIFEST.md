@@ -1,9 +1,9 @@
 # Package Manifest
 
 Package: MAUI Step Guide Author Skill (Source-Grounded Learning Books & Bagrut Portfolio)
-Version: 1.13.2
+Version: 1.14.0
 Status: classroom-ready
-Parent Package: MAUI K12 Baton Workflow Skill (v1.13.2)
+Parent Package: MAUI K12 Baton Workflow Skill (v1.14.0)
 
 ## Purpose
 
@@ -21,6 +21,13 @@ scripts/Install-Skill.sh
 skills/maui-step-guide-author/SKILL.md
 skills/maui-step-guide-author/evals/evals.json
 skills/maui-step-guide-author/references/bagrut-portfolio-structure.md
+skills/maui-step-guide-author/references/examples/ref-01-erd-crowsfoot.png
+skills/maui-step-guide-author/references/examples/ref-02-states-and-anatomy.png
+skills/maui-step-guide-author/references/examples/ref-03-behavior-and-tuning.png
+skills/maui-step-guide-author/references/examples/ref-04-mvvm-lifecycle.png
+skills/maui-step-guide-author/references/examples/ref-05-binding-converters-anatomy.png
+skills/maui-step-guide-author/references/examples/ref-06-sequence-flow.png
+skills/maui-step-guide-author/references/examples/ref-07-ai-json-mapping.png
 skills/maui-step-guide-author/references/guide-template.md
 skills/maui-step-guide-author/references/html-mockup-guide.md
 skills/maui-step-guide-author/scripts/capture_mockup_blocks.py
