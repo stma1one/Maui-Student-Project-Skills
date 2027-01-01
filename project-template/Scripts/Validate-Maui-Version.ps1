@@ -87,12 +87,30 @@ foreach ($proj in $allCsprojs) {
     $projText = Get-Content -LiteralPath $proj.FullName -Raw
     $updatedText = $projText
     $pkgMatches = [regex]::Matches($projText, '<PackageReference\s+[^>]*Include\s*=\s*"([^"]+)"[^>]*Version\s*=\s*"([^"]+)"[^/>]*/?>')
+    $sqliteNetPclVer = ""
+    foreach ($pm in $pkgMatches) {
+        if ($pm.Groups[1].Value.Trim().ToLowerInvariant() -eq "sqlite-net-pcl") {
+            $sqliteNetPclVer = $pm.Groups[2].Value.Trim()
+            break
+        }
+    }
+    $hasModernSqliteNetPcl = ($sqliteNetPclVer -and -not $sqliteNetPclVer.StartsWith('$(') -and (Compare-SemVer $sqliteNetPclVer "1.11.0") -ge 0)
+    $warnedBundleGreen = $false
+    if ($hasModernSqliteNetPcl -and $projText -match '<PackageReference\s+[^>]*Include\s*=\s*"SQLitePCLRaw\.bundle_green"') {
+        Write-Host "[REDUNDANT NUGET WARNING] $($proj.Name): 'SQLitePCLRaw.bundle_green' is unnecessary alongside 'sqlite-net-pcl' ($sqliteNetPclVer >= 1.11.0) and can cause Android XA4301 duplicate libe_sqlite3.so warnings, NU1903 audit warnings, and a SQLite engine downgrade. Remove it with: dotnet remove `"$($proj.FullName)`" package SQLitePCLRaw.bundle_green" -ForegroundColor Yellow
+        $warnedBundleGreen = $true
+    }
+
     foreach ($pm in $pkgMatches) {
         $pkgId = $pm.Groups[1].Value.Trim()
         $pkgVer = $pm.Groups[2].Value.Trim()
         $pkgLow = $pkgId.ToLowerInvariant()
 
         if ($pkgVar = $pkgVer.StartsWith('$(')) { continue }
+
+        if ($warnedBundleGreen -and $pkgLow -eq "sqlitepclraw.bundle_green") {
+            continue
+        }
 
         if ($pkgLow -eq "xunit") {
             $latestXunitV3 = Get-LatestStableNuGetVersion "xunit.v3"

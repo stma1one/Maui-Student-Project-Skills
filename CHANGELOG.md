@@ -6,6 +6,32 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [1.14.1] - 2027-01-01
+
+### Fixed
+- **Shared PK/FK `1:1` Relationship Detection (`Generate-Architecture-Diagrams.py` & companion `generate_architecture_diagrams.py`):**
+  - Updated `scan_erd_entities()` to evaluate `[PrimaryKey]` and `[ForeignKey(typeof(...))]` independently across both comma-separated (`[PrimaryKey, ForeignKey(typeof(Student))]`) and stacked attribute syntax, emit a combined `PK/FK` badge with dual row highlighting (`.row-hi-pk-fk`, `.badge-pk-fk`) and both `data-erd-pk` and `data-erd-fk-*` attributes, detect `1:1` cardinality for sole shared PK/FK columns and `[OneToOne]` pairs, and emit `PK,FK` + `||--||` in `Architecture-ERD.mmd`.
+- **Collision-Free ERD Labels, Self-Referencing Loops & Print-Width Capture (`Generate-Architecture-Diagrams.py` & companion `generate_architecture_diagrams.py`):**
+  - Rebuilt `drawErdLinks()` with a multi-pass orthogonal router and bounding-box collision solver that eliminates pill-to-pill, pill-to-card, and pill-to-marker overlaps across desktop (`1440px`), print/PDF (`1100px`), and narrow (`780px`) widths, reserves a dedicated right routing corridor in single-column layouts, routes around intermediate cards via horizontal row gaps, separates adjacent Crow's-Foot marker labels on consecutive FK rows, and re-runs on `resize` and `beforeprint`.
+  - Added purple Crow's-Foot U-loop connectors for self-referencing FKs (e.g. `Category.ParentId -> Category.Id`) so every legend relationship pill matches an actual diagram connector.
+  - Captured `Architecture-ERD.png` at `1100px` print width with slightly larger pill and cardinality typography so relationship labels and `0..N`/`1` markers remain crisp in portrait A4 Learning Books.
+- **Accurate Junction Table Classification (`Generate-Architecture-Diagrams.py` & companion `generate_architecture_diagrams.py`):**
+  - Refined `is_junction` so regular multi-FK business entities (e.g. `Lesson` with `CourseId` + `TeacherId` + domain columns) are classified as `צד ה-N (רבים)` rather than `טבלת גישור (Junction)`; Junction classification now requires `[ManyToMany(typeof(Entity))]`, a composite PK across `>= 2` FKs, `>= 2` FKs with zero extra business columns, or `>= 2` `[ManyToOne]` navigations to distinct parent FKs.
+- **Non-Playwright Chrome CLI Fallback (`Generate-Architecture-Diagrams.py` & companion `generate_architecture_diagrams.py`):**
+  - Included `Architecture-Overview.png` and `Architecture-ERD.png` (when ERD entities exist) in the headless Chrome CLI fallback loop alongside `Screen-Flow.png` and `Architecture-UML.png`.
+
+### Added
+- **Redundant `SQLitePCLRaw.bundle_green` Warning (`Validate-Maui-Version.ps1` & `Validate-Maui-Version.sh`):**
+  - Emits a non-blocking `[REDUNDANT NUGET WARNING]` when `<PackageReference Include="SQLitePCLRaw.bundle_green" ... />` appears alongside `sqlite-net-pcl >= 1.11.0`, advising removal via `dotnet remove package SQLitePCLRaw.bundle_green`.
+- **ERD & Validator Regression Tests (`scripts/Run-Evals.py`):**
+  - Expanded test `12c` with a 7-entity schema (`Teacher`, `Course`, `Student`, `Enrollment`, `StudentProfile`, `Lesson`, `Category`) verifying deterministic HTML/Mermaid outputs and Playwright multi-viewport (`1440px`, `1100px`, `780px`) zero-collision layout assertions, plus cross-platform tests for the `Validate-Maui-Version` `SQLitePCLRaw.bundle_green` warning.
+
+### Teacher Upgrade Action
+- Run `Install-Skill.ps1 -Target Project -ProjectPath <path> -Upgrade` (or `Install-Skill.sh Project <path> --upgrade`) to refresh `Generate-Architecture-Diagrams.py`, `Validate-Maui-Version.*`, and `maui-step-guide-author`.
+- **Projects upgraded from v1.13.x:** If your `.csproj` still contains `<PackageReference Include="SQLitePCLRaw.bundle_green" ... />` alongside `sqlite-net-pcl >= 1.11.x`, remove it (`dotnet remove package SQLitePCLRaw.bundle_green`) to avoid Android `XA4301` duplicate `libe_sqlite3.so` warnings, `NU1903` audit warnings, and a SQLite engine downgrade.
+
+---
+
 ## [1.14.0] - 2027-01-01
 
 ### Added

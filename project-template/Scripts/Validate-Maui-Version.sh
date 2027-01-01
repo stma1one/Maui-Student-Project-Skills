@@ -89,11 +89,29 @@ for csproj in sorted(root.rglob("*.csproj")):
     if any(p in excluded for p in csproj.relative_to(root).parts):
         continue
     text = csproj.read_text(encoding="utf-8", errors="ignore")
-    for m in re.finditer(r'<PackageReference\s+[^>]*Include\s*=\s*"([^"]+)"[^>]*Version\s*=\s*"([^"]+)"', text, re.IGNORECASE):
+    pkg_matches = list(re.finditer(r'<PackageReference\s+[^>]*Include\s*=\s*"([^"]+)"[^>]*Version\s*=\s*"([^"]+)"', text, re.IGNORECASE))
+    sqlite_ver = ""
+    for m in pkg_matches:
+        if m.group(1).strip().lower() == "sqlite-net-pcl":
+            sqlite_ver = m.group(2).strip()
+            break
+    has_modern_sqlite = bool(sqlite_ver and not sqlite_ver.startswith("$(") and ver_key(sqlite_ver) >= ver_key("1.11.0"))
+    warned_bundle_green = False
+    if has_modern_sqlite and re.search(r'<PackageReference\s+[^>]*Include\s*=\s*"SQLitePCLRaw\.bundle_green"', text, re.IGNORECASE):
+        print(
+            f"\033[0;33m[REDUNDANT NUGET WARNING] {csproj.name}: 'SQLitePCLRaw.bundle_green' is unnecessary alongside 'sqlite-net-pcl' ({sqlite_ver} >= 1.11.0) "
+            f"and can cause Android XA4301 duplicate libe_sqlite3.so warnings, NU1903 audit warnings, and a SQLite engine downgrade. "
+            f"Remove it with: dotnet remove \"{csproj}\" package SQLitePCLRaw.bundle_green\033[0m"
+        )
+        warned_bundle_green = True
+
+    for m in pkg_matches:
         pkg_id, pkg_ver = m.group(1).strip(), m.group(2).strip()
         if pkg_ver.startswith("$("):
             continue
         low = pkg_id.lower()
+        if warned_bundle_green and low == "sqlitepclraw.bundle_green":
+            continue
         if low == "xunit":
             latest_xv3 = get_latest_stable("xunit.v3")
             print(f"\033[0;31m[LEGACY NUGET] {csproj.name}: Package 'xunit' ({pkg_ver}) is legacy xUnit v2. Must use 'xunit.v3' (latest stable: {latest_xv3}).\033[0m")

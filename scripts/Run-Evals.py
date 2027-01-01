@@ -956,18 +956,38 @@ def validate_install_and_compliance_scripts(repo_root: Path) -> list[str]:
             if good_v19_issues:
                 errors.append(f"Long multi-word code table failed Validate-Learning-Book.py (expected zoom >= 0.85): {good_v19_issues}")
 
-            # 12c. Generate-Architecture-Diagrams.py ERD + clean generics + interface/protected scanning regression test
+            # 12c. Generate-Architecture-Diagrams.py ERD (1:1 shared PK/FK, junction vs 2-FK entity, self-ref FK, multi-width layout) + UML scanning regression test
             diag_eval_dir = tmp_path / "diag_v110_eval"
             (diag_eval_dir / "Models").mkdir(parents=True, exist_ok=True)
             (diag_eval_dir / "Services").mkdir(parents=True, exist_ok=True)
             (diag_eval_dir / "ViewModels").mkdir(parents=True, exist_ok=True)
             (diag_eval_dir / "Views").mkdir(parents=True, exist_ok=True)
             (diag_eval_dir / "Models/Teacher.cs").write_text(
-                '[Table("Teachers")]\npublic class Teacher {\n  [PrimaryKey, AutoIncrement] public int Id { get; set; }\n  [NotNull] public string FullName { get; set; }\n  [OneToMany] public List<Course> Courses { get; set; }\n}\n',
+                '[Table("Teachers")]\npublic class Teacher {\n  [PrimaryKey, AutoIncrement] public int Id { get; set; }\n  [NotNull] public string FullName { get; set; }\n  [Unique] public string Email { get; set; }\n  [OneToMany] public List<Course> Courses { get; set; }\n}\n',
                 encoding="utf-8",
             )
             (diag_eval_dir / "Models/Course.cs").write_text(
-                '[Table("Courses")]\npublic class Course {\n  [PrimaryKey, AutoIncrement] public int Id { get; set; }\n  [ForeignKey(typeof(Teacher))] public int TeacherId { get; set; }\n  [ManyToOne] public Teacher Teacher { get; set; }\n}\n',
+                '[Table("Courses")]\npublic class Course {\n  [PrimaryKey, AutoIncrement] public int Id { get; set; }\n  [NotNull] public string Title { get; set; }\n  [ForeignKey(typeof(Teacher))] public int TeacherId { get; set; }\n  [ManyToOne] public Teacher Teacher { get; set; }\n  [ManyToMany(typeof(Enrollment))] public List<Student> Students { get; set; }\n}\n',
+                encoding="utf-8",
+            )
+            (diag_eval_dir / "Models/Student.cs").write_text(
+                '[Table("Students")]\npublic class Student {\n  [PrimaryKey, AutoIncrement] public int Id { get; set; }\n  [NotNull] public string FullName { get; set; }\n  [Unique] public string IdNumber { get; set; }\n  [ManyToMany(typeof(Enrollment))] public List<Course> Courses { get; set; }\n}\n',
+                encoding="utf-8",
+            )
+            (diag_eval_dir / "Models/Enrollment.cs").write_text(
+                '[Table("Enrollments")]\npublic class Enrollment {\n  [PrimaryKey, AutoIncrement] public int Id { get; set; }\n  [ForeignKey(typeof(Student))] public int StudentId { get; set; }\n  [ForeignKey(typeof(Course))] public int CourseId { get; set; }\n  public DateTime EnrolledAt { get; set; }\n}\n',
+                encoding="utf-8",
+            )
+            (diag_eval_dir / "Models/StudentProfile.cs").write_text(
+                '[Table("StudentProfiles")]\npublic class StudentProfile {\n  [PrimaryKey, ForeignKey(typeof(Student))] public int StudentId { get; set; }\n  public string Address { get; set; }\n  public string GuardianPhone { get; set; }\n  [OneToOne] public Student Student { get; set; }\n}\n',
+                encoding="utf-8",
+            )
+            (diag_eval_dir / "Models/Lesson.cs").write_text(
+                '[Table("Lessons")]\npublic class Lesson {\n  [PrimaryKey, AutoIncrement] public int Id { get; set; }\n  [NotNull] public string Topic { get; set; }\n  public DateTime ScheduledAt { get; set; }\n  [ForeignKey(typeof(Course))] public int CourseId { get; set; }\n  [ForeignKey(typeof(Teacher))] public int TeacherId { get; set; }\n}\n',
+                encoding="utf-8",
+            )
+            (diag_eval_dir / "Models/Category.cs").write_text(
+                '[Table("Categories")]\npublic class Category {\n  [PrimaryKey, AutoIncrement] public int Id { get; set; }\n  [NotNull] public string Name { get; set; }\n  [ForeignKey(typeof(Category))] public int? ParentId { get; set; }\n}\n',
                 encoding="utf-8",
             )
             (diag_eval_dir / "Services/IApiKeyService.cs").write_text(
@@ -985,10 +1005,90 @@ def validate_install_and_compliance_scripts(repo_root: Path) -> list[str]:
                 errors.append(f"Generate-Architecture-Diagrams.py failed on ERD+Interface test project: {res_diag.stdout} {res_diag.stderr}")
             else:
                 preview_html = (diag_eval_dir / "Learning/Diagrams/Architecture-Preview.html").read_text(encoding="utf-8")
+                erd_mmd_text = (diag_eval_dir / "Learning/Diagrams/Architecture-ERD.mmd").read_text(encoding="utf-8")
                 if "Task~string?~" in preview_html:
                     errors.append("Generate-Architecture-Diagrams.py leaked Mermaid tilde 'Task~string?~' into HTML UML!")
                 if "GetKeyAsync" not in preview_html or "OnPropertyChanged" not in preview_html:
                     errors.append("Generate-Architecture-Diagrams.py missed interface methods or protected methods in UML!")
+                # Deterministic ERD assertions: shared PK/FK 1:1, true junction vs 2-FK business entity, self-referencing FK
+                if "int StudentId PK,FK" not in erd_mmd_text or 'Students ||--|| StudentProfiles : "StudentId (1:1)"' not in erd_mmd_text:
+                    errors.append(f"Architecture-ERD.mmd did not emit PK,FK and ||--|| for 1:1 StudentProfile: {erd_mmd_text}")
+                if 'Categories ||--o{ Categories : "ParentId (1:N)"' not in erd_mmd_text:
+                    errors.append("Architecture-ERD.mmd missing self-referencing FK edge for Categories.ParentId!")
+                if 'data-erd-pk="true" data-erd-fk-target="Student" data-erd-fk-col="StudentId" data-erd-fk-card="1:1"' not in preview_html or 'badge-pk-fk">PK/FK<' not in preview_html:
+                    errors.append("Architecture-Preview.html did not emit combined PK/FK badge and 1:1 FK attributes for StudentProfile.StudentId!")
+                if 'erd-card erd-amber" data-erd-entity="Enrollment"' not in preview_html:
+                    errors.append("Architecture-Preview.html did not classify Enrollment as a Junction (erd-amber) table!")
+                if 'erd-card erd-amber" data-erd-entity="Lesson"' in preview_html or 'erd-card erd-blue" data-erd-entity="Lesson"' not in preview_html:
+                    errors.append("Architecture-Preview.html misclassified regular 2-FK entity Lesson as Junction instead of erd-blue (צד ה-N)!")
+                if 'data-erd-fk-target="Category" data-erd-fk-col="ParentId"' not in preview_html:
+                    errors.append("Architecture-Preview.html missing self-referencing FK attribute for Category.ParentId!")
+                fk_target_count = len(re.findall(r'data-erd-fk-target="[^"]+"', preview_html))
+                if fk_target_count != 7:
+                    errors.append(f"Expected 7 ERD FK edges in Architecture-Preview.html, found {fk_target_count}.")
+
+                # Multi-viewport (1440px, 1100px, 780px) SVG layout & zero-collision check
+                try:
+                    from playwright.sync_api import sync_playwright
+                    preview_uri = (diag_eval_dir / "Learning/Diagrams/Architecture-Preview.html").resolve().as_uri()
+                    with sync_playwright() as pw:
+                        browser = pw.chromium.launch(headless=True)
+                        for vp_w in (1440, 1100, 780):
+                            pg = browser.new_page(viewport={"width": vp_w, "height": 960}, device_scale_factor=1)
+                            pg.goto(preview_uri, wait_until="networkidle")
+                            pg.evaluate("window.__drawErdLinks && window.__drawErdLinks()")
+                            pg.wait_for_timeout(80)
+                            layout_stats = pg.evaluate('''() => {
+                                const stage = document.querySelector(".erd-stage");
+                                const sRect = stage.getBoundingClientRect();
+                                const cards = Array.from(stage.querySelectorAll(".erd-card")).map(c => {
+                                    const r = c.getBoundingClientRect();
+                                    return { entity: c.dataset.erdEntity, left: r.left - sRect.left, right: r.right - sRect.left, top: r.top - sRect.top, bottom: r.bottom - sRect.top };
+                                });
+                                const pills = Array.from(stage.querySelectorAll(".erd-pill-bg")).map(p => {
+                                    const r = p.getBoundingClientRect();
+                                    return { label: p.parentElement.dataset.erdPillLabel, left: r.left - sRect.left, right: r.right - sRect.left, top: r.top - sRect.top, bottom: r.bottom - sRect.top };
+                                });
+                                const edges = Array.from(stage.querySelectorAll(".erd-edge")).map(e => ({
+                                    fk: e.dataset.erdEdgeFk,
+                                    card: e.dataset.erdEdgeCard,
+                                    self: e.classList.contains("erd-edge-self")
+                                }));
+                                const overlap = (a, b) => !(a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom);
+                                const pillCollisions = [];
+                                for (let i = 0; i < pills.length; i++)
+                                    for (let j = i + 1; j < pills.length; j++)
+                                        if (overlap(pills[i], pills[j])) pillCollisions.push([pills[i].label, pills[j].label]);
+                                const cardCollisions = [];
+                                for (const p of pills)
+                                    for (const c of cards)
+                                        if (overlap(p, c)) cardCollisions.push([p.label, c.entity]);
+                                const oob = pills.filter(p => p.left < 0 || p.top < 0 || p.right > sRect.width + 1 || p.bottom > sRect.height + 1).map(p => p.label);
+                                return {
+                                    edgesCount: edges.length,
+                                    hasOneToOne: edges.some(e => e.card === "1:1"),
+                                    hasSelfLoop: edges.some(e => e.self),
+                                    pillsCount: pills.length,
+                                    pillCollisions,
+                                    cardCollisions,
+                                    oob
+                                };
+                            }''')
+                            pg.close()
+                            if layout_stats["edgesCount"] != 7 or not layout_stats["hasOneToOne"] or not layout_stats["hasSelfLoop"]:
+                                errors.append(f"ERD SVG edges incomplete at width {vp_w}px: {layout_stats}")
+                            if layout_stats["pillsCount"] != 7:
+                                errors.append(f"ERD SVG pills count mismatch at width {vp_w}px: {layout_stats}")
+                            if layout_stats["pillCollisions"]:
+                                errors.append(f"ERD pill-to-pill collision at width {vp_w}px: {layout_stats['pillCollisions']}")
+                            if layout_stats["cardCollisions"]:
+                                errors.append(f"ERD pill-to-card collision at width {vp_w}px: {layout_stats['cardCollisions']}")
+                            if layout_stats["oob"]:
+                                errors.append(f"ERD pill out-of-bounds at width {vp_w}px: {layout_stats['oob']}")
+                        browser.close()
+                except Exception as exc:
+                    errors.append(f"ERD Playwright multi-viewport check failed: {exc}")
+
                 for expected_art in (
                     "Learning/Diagrams/Architecture-ERD.mmd",
                     "Learning/Images/Architecture-ERD.png",
@@ -1174,6 +1274,45 @@ def validate_install_and_compliance_scripts(repo_root: Path) -> list[str]:
                 r_bag = subprocess.run([sys.executable, str(bag_py), "--project-root", str(bag_dir), "--submission-ready"], capture_output=True, text=True)
                 if r_bag.returncode == 0 or "[CROSS-CHECK]" not in (r_bag.stdout + r_bag.stderr):
                     errors.append(f"Validate-Bagrut-Compliance.py did not flag missing IMPLEMENTED file under --submission-ready: {r_bag.stdout}")
+
+            # (e) Validate-Maui-Version: warn when SQLitePCLRaw.bundle_green appears alongside sqlite-net-pcl >= 1.11.0
+            ver_warn_dir = v112_dir / "bundle_green_warn"
+            ver_warn_dir.mkdir(parents=True, exist_ok=True)
+            (ver_warn_dir / "App.csproj").write_text(
+                '<Project Sdk="Microsoft.NET.Sdk">\n  <PropertyGroup><TargetFrameworks>net10.0-android</TargetFrameworks></PropertyGroup>\n'
+                '  <ItemGroup>\n'
+                '    <PackageReference Include="sqlite-net-pcl" Version="99.0.0" />\n'
+                '    <PackageReference Include="SQLitePCLRaw.bundle_green" Version="2.1.11" />\n'
+                '  </ItemGroup>\n</Project>\n',
+                encoding="utf-8",
+            )
+            ver_clean_dir = v112_dir / "bundle_green_clean"
+            ver_clean_dir.mkdir(parents=True, exist_ok=True)
+            (ver_clean_dir / "App.csproj").write_text(
+                '<Project Sdk="Microsoft.NET.Sdk">\n  <PropertyGroup><TargetFrameworks>net10.0-android</TargetFrameworks></PropertyGroup>\n'
+                '  <ItemGroup>\n'
+                '    <PackageReference Include="sqlite-net-pcl" Version="99.0.0" />\n'
+                '  </ItemGroup>\n</Project>\n',
+                encoding="utf-8",
+            )
+            ver_ps1 = repo_root / "project-template/Scripts/Validate-Maui-Version.ps1"
+            ver_sh = repo_root / "project-template/Scripts/Validate-Maui-Version.sh"
+            if os.name == "nt":
+                pwsh_bin_ver = shutil.which("powershell.exe") or shutil.which("pwsh")
+                if pwsh_bin_ver:
+                    r_vw = subprocess.run([pwsh_bin_ver, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ver_ps1), "-ProjectRoot", str(ver_warn_dir), "-Offline"], capture_output=True, text=True)
+                    if r_vw.returncode != 0 or "[REDUNDANT NUGET WARNING]" not in r_vw.stdout:
+                        errors.append(f"Validate-Maui-Version.ps1 did not emit [REDUNDANT NUGET WARNING] (exit 0) for SQLitePCLRaw.bundle_green: rc={r_vw.returncode} {r_vw.stdout}")
+                    r_vc = subprocess.run([pwsh_bin_ver, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ver_ps1), "-ProjectRoot", str(ver_clean_dir), "-Offline"], capture_output=True, text=True)
+                    if r_vc.returncode != 0 or "[REDUNDANT NUGET WARNING]" in r_vc.stdout:
+                        errors.append(f"Validate-Maui-Version.ps1 falsely warned when SQLitePCLRaw.bundle_green was absent: {r_vc.stdout}")
+            elif Path("/bin/bash").exists():
+                r_vw = subprocess.run(["/bin/bash", str(ver_sh), str(ver_warn_dir)], capture_output=True, text=True)
+                if r_vw.returncode != 0 or "[REDUNDANT NUGET WARNING]" not in r_vw.stdout:
+                    errors.append(f"Validate-Maui-Version.sh did not emit [REDUNDANT NUGET WARNING] (exit 0) for SQLitePCLRaw.bundle_green: rc={r_vw.returncode} {r_vw.stdout}")
+                r_vc = subprocess.run(["/bin/bash", str(ver_sh), str(ver_clean_dir)], capture_output=True, text=True)
+                if r_vc.returncode != 0 or "[REDUNDANT NUGET WARNING]" in r_vc.stdout:
+                    errors.append(f"Validate-Maui-Version.sh falsely warned when SQLitePCLRaw.bundle_green was absent: {r_vc.stdout}")
 
         # 13. Install & Upgrade version-tracking regression test (.agents/skills/.installed-version + MAJOR warning)
         pkg_ver = (repo_root / "VERSION").read_text(encoding="utf-8-sig").strip()
