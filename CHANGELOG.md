@@ -6,6 +6,26 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [1.14.2] - 2027-01-01
+
+### Fixed
+- **Junction Classification with `[ManyToOne]` Navigations (`Generate-Architecture-Diagrams.py` & companion `generate_architecture_diagrams.py`):**
+  - Tightened `is_junction` in `scan_erd_entities()` so regular multi-FK business entities that carry domain columns plus `[ManyToOne]` navigation properties (e.g., `Rating` with `Id`, `CourseId`, `StudentId`, `Stars`, `[ManyToOne] Course`, `[ManyToOne] Student`) are classified as `צד ה-N (רבים)` rather than `טבלת גישור (Junction)`. Junction classification now strictly requires `[ManyToMany(typeof(Entity))]`, a composite PK across `>= 2` FKs, or `>= 2` distinct parent FKs with zero extra business columns (`non_key_count == 0`).
+- **Per-Section Non-Playwright Chrome/Edge CLI Fallback (`Generate-Architecture-Diagrams.py` & companion `generate_architecture_diagrams.py`):**
+  - Replaced the repeated full-page top screenshot in the non-Playwright Chrome CLI fallback with `capture_diagram_images_chrome_cli()`, which extracts each diagram block (`architecture-overview`, `screen-flow`, `uml-diagram`, `erd-diagram`) into an isolated temporary HTML document, measures its exact rendered `.card` height after `drawErdLinks()` completes, and captures an individually framed 2x retina PNG (`1440px` wide for Overview/Flow/UML, `1100px` wide for ERD).
+- **ERD Visual Polish (`drawErdLinks()`):**
+  - Kept self-referencing loop pills (`ParentId (1:N)`) anchored on their own card's side of the corridor and checked all dashed leader lines against card bounding boxes (routing orthogonally around cards or omitting blocked leaders, rendered behind connectors/pills) so leader lines never cross card text.
+  - Increased clearance between `0..N`/`1` cardinality text and the hollow circle on consecutive FK rows.
+
+### Added
+- **Expanded Regression Coverage (`scripts/Run-Evals.py`):**
+  - Extended test `12c` to include a `Rating` entity (`2` FKs + `Stars` + `2` `[ManyToOne]` navigations -> 8 entities, 9 edges), assert 4 distinct SHA-256 PNG hashes across all generated diagrams, and directly verify `capture_diagram_images_chrome_cli()` produces 4 distinct per-section PNGs with full ERD height.
+
+### Teacher Upgrade Action
+- Run `Install-Skill.ps1 -Target Project -ProjectPath <path> -Upgrade` (or `Install-Skill.sh Project <path> --upgrade`) to refresh `Generate-Architecture-Diagrams.py` and `maui-step-guide-author`.
+
+---
+
 ## [1.14.1] - 2027-01-01
 
 ### Fixed

@@ -20,6 +20,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 if sys.platform == "win32":
@@ -370,13 +371,12 @@ def scan_erd_entities(project_root: Path) -> list[dict[str, object]]:
 
         # Classify as Junction only when the entity genuinely models a link table:
         # referenced by [ManyToMany(typeof(Entity))], composite PK over >=2 FKs,
-        # >=2 FKs with no extra business columns, or >=2 [ManyToOne] navs to distinct FK parents.
+        # or >=2 distinct parent FKs (with or without [ManyToOne] navs) and zero extra business columns.
         distinct_parent_fks = {t for t in entity_fk_targets if t != class_name}
         is_junction = (
             class_name in many_to_many_junctions
             or pk_fk_count >= 2
             or (fk_count >= 2 and len(distinct_parent_fks) >= 2 and non_key_count == 0)
-            or (fk_count >= 2 and len(many_to_one_targets & distinct_parent_fks) >= 2)
         )
 
         entities.append(
@@ -935,6 +935,133 @@ def build_visual_uml_html(classes: list[dict[str, object]]) -> str:
     return f'<div class="diagram-visual" dir="ltr">{"".join(swimlane_blocks)}{legend}</div>'
 
 
+def _find_chrome_cli() -> str | None:
+    chrome_candidates = [
+        r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+        r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+        os.path.expandvars(r"%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe"),
+        r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+        r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+        "/usr/bin/google-chrome",
+        "/usr/bin/chromium-browser",
+        "/usr/bin/chromium",
+    ]
+    return next((c for c in chrome_candidates if os.path.exists(c)), None)
+
+
+def capture_diagram_images_chrome_cli(html_path: Path, images_dir: Path, chrome_bin: str | None = None) -> list[Path]:
+    """Fallback renderer using headless Chrome/Edge CLI on per-section isolated HTML pages."""
+    saved: list[Path] = []
+    chrome = chrome_bin or _find_chrome_cli()
+    if not chrome:
+        print("[INFO] Neither Playwright nor headless Chrome/Edge CLI was found; skipping diagram PNG snapshots.")
+        return saved
+
+    full_html = html_path.read_text(encoding="utf-8", errors="ignore")
+    head_m = re.search(r"<head\b[^>]*>[\s\S]*?</head>", full_html, re.IGNORECASE)
+    head_html = head_m.group(0) if head_m else "<head><meta charset='UTF-8'></head>"
+    # Inject tight isolated-capture margins right before </head>
+    head_html = re.sub(
+        r"</head>",
+        "  <style>body { margin: 12px !important; background: #ffffff !important; } .card { margin: 0 auto !important; }</style>\n</head>",
+        head_html,
+        count=1,
+        flags=re.IGNORECASE,
+    )
+    script_blocks = "\n".join(re.findall(r"<script\b[^>]*>[\s\S]*?</script>", full_html, re.IGNORECASE))
+    height_reporter = (
+        "<script>\n"
+        "(function () {\n"
+        "  function reportHeight() {\n"
+        "    if (window.__drawErdLinks) window.__drawErdLinks();\n"
+        "    var card = document.querySelector('.card');\n"
+        "    if (card) {\n"
+        "      var h = Math.ceil(card.getBoundingClientRect().height + 32);\n"
+        "      document.documentElement.setAttribute('data-card-h', String(h));\n"
+        "    }\n"
+        "  }\n"
+        "  if (document.readyState === 'complete') reportHeight();\n"
+        "  window.addEventListener('load', reportHeight);\n"
+        "})();\n"
+        "</script>"
+    )
+
+    block_specs = [
+        ("architecture-overview", images_dir / "Architecture-Overview.png", 1440, 680),
+        ("screen-flow", images_dir / "Screen-Flow.png", 1440, 640),
+        ("uml-diagram", images_dir / "Architecture-UML.png", 1440, 1080),
+        ("erd-diagram", images_dir / "Architecture-ERD.png", 1100, 1100),
+    ]
+
+    with tempfile.TemporaryDirectory(prefix="maui-diag-cli-") as tmp_dir:
+        tmp_root = Path(tmp_dir)
+        for block_name, target_png, vp_w, default_h in block_specs:
+            sec_m = re.search(
+                rf'<section\s+class="card"\s+data-guide-block="{re.escape(block_name)}"[^>]*>[\s\S]*?</section>',
+                full_html,
+                re.IGNORECASE,
+            )
+            if not sec_m:
+                continue
+            section_html = sec_m.group(0)
+            solo_html = (
+                "<!DOCTYPE html>\n"
+                '<html lang="he" dir="rtl">\n'
+                f"{head_html}\n"
+                "<body>\n"
+                f"  <main>{section_html}</main>\n"
+                f"  {script_blocks}\n"
+                f"  {height_reporter}\n"
+                "</body>\n"
+                "</html>\n"
+            )
+            solo_path = tmp_root / f"{block_name}.html"
+            solo_path.write_text(solo_html, encoding="utf-8")
+            solo_uri = solo_path.resolve().as_uri()
+
+            # Measure exact rendered height of this isolated section (after drawErdLinks runs)
+            measured_h = default_h
+            dom_res = subprocess.run(
+                [
+                    chrome,
+                    "--headless=new",
+                    "--disable-gpu",
+                    f"--window-size={vp_w},960",
+                    "--virtual-time-budget=2000",
+                    "--dump-dom",
+                    solo_uri,
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            h_m = re.search(r'data-card-h="(\d+)"', dom_res.stdout or "")
+            if h_m:
+                measured_h = max(360, min(3600, int(h_m.group(1))))
+
+            subprocess.run(
+                [
+                    chrome,
+                    "--headless=new",
+                    "--disable-gpu",
+                    "--hide-scrollbars",
+                    "--force-device-scale-factor=2",
+                    f"--window-size={vp_w},{measured_h}",
+                    "--virtual-time-budget=2000",
+                    f"--screenshot={target_png}",
+                    solo_uri,
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if target_png.is_file() and target_png.stat().st_size > 0:
+                saved.append(target_png)
+
+    return saved
+
+
 def capture_diagram_images(html_path: Path, images_dir: Path) -> list[Path]:
     """Render Architecture-Preview.html to clean visual PNG files in Learning/Images/ (zero raw Mermaid code)."""
     saved: list[Path] = []
@@ -979,41 +1106,7 @@ def capture_diagram_images(html_path: Path, images_dir: Path) -> list[Path]:
         except Exception as exc:
             print(f"[INFO] Playwright diagram snapshot fallback ({exc}); trying browser CLI...")
 
-    # Fallback: use system Chrome / Edge headless --screenshot if Playwright is not installed
-    chrome_candidates = [
-        r"C:\Program Files\Google\Chrome\Application\chrome.exe",
-        r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
-        os.path.expandvars(r"%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe"),
-        r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
-        r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
-        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-        "/usr/bin/google-chrome",
-        "/usr/bin/chromium-browser",
-        "/usr/bin/chromium",
-    ]
-    chrome_bin = next((c for c in chrome_candidates if os.path.exists(c)), None)
-    if chrome_bin:
-        fallback_targets = [overview_png, flow_png, uml_png]
-        if has_erd:
-            fallback_targets.append(erd_png)
-        for target_png in fallback_targets:
-            subprocess.run(
-                [
-                    chrome_bin,
-                    "--headless=new",
-                    "--disable-gpu",
-                    "--window-size=1100,900",
-                    f"--screenshot={target_png}",
-                    html_path.resolve().as_uri(),
-                ],
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            if target_png.is_file() and target_png.stat().st_size > 0:
-                saved.append(target_png)
-
-    return saved
+    return capture_diagram_images_chrome_cli(html_path, images_dir)
 
 
 def main() -> int:
@@ -1087,7 +1180,7 @@ def main() -> int:
     svg.appendChild(el("line", { x1: x2, y1: y - halfH, x2: x2, y2: y + halfH, stroke: color, "stroke-width": 3, "stroke-linecap": "round" }));
     var tx = x + dir * 15;
     var labelBelow = opts.labelPos === "below";
-    var ty = labelBelow ? (y + halfH + 13) : (y - halfH - 5);
+    var ty = labelBelow ? (y + halfH + 15) : (y - halfH - 7);
     svg.appendChild(el("text", { x: tx, y: ty, "text-anchor": "middle", "font-size": 13, "font-weight": 800, fill: color, direction: "ltr", "font-family": "Consolas, monospace" }, label || "1"));
     if (markerBoxes) {
       markerBoxes.push({
@@ -1107,9 +1200,9 @@ def main() -> int:
     svg.appendChild(el("line", { x1: x, y1: y, x2: prongX, y2: y + halfH, stroke: color, "stroke-width": 2.8, "stroke-linecap": "round" }));
     svg.appendChild(el("line", { x1: x, y1: y, x2: circleX, y2: y, stroke: color, "stroke-width": 2.8, "stroke-linecap": "round" }));
     svg.appendChild(el("circle", { cx: circleX, cy: y, r: 5.5, fill: "#ffffff", stroke: color, "stroke-width": 2.6 }));
-    var tx = x + dir * 19;
+    var tx = x + dir * 16;
     var labelBelow = opts.labelPos === "below";
-    var ty = labelBelow ? (y + halfH + 13) : (y - halfH - 5);
+    var ty = labelBelow ? (y + halfH + 15.5) : (y - halfH - 7.5);
     svg.appendChild(el("text", { x: tx, y: ty, "text-anchor": "middle", "font-size": 12.5, "font-weight": 800, fill: color, direction: "ltr", "font-family": "Consolas, monospace" }, "0..N"));
     if (markerBoxes) {
       markerBoxes.push({
@@ -1298,8 +1391,15 @@ def main() -> int:
         pts = [[sx, e.sy], [loopX, e.sy], [loopX, e.ty], [tx, e.ty]];
         anchorX = loopX;
         anchorY = (e.sy + e.ty) / 2;
-        idealX = useRight ? (loopX + 56) : (loopX - 56);
-        idealY = Math.max(e.sy, e.ty) + 34;
+        if (isSingleCol) {
+          idealX = useRight ? (loopX + 56) : (loopX - 56);
+          idealY = Math.max(e.sy, e.ty) + 34;
+        } else {
+          corrMinX = Math.max(4, useRight ? e.sLeft : (loopX - 80));
+          corrMaxX = Math.min(w - 4, useRight ? (loopX + 70) : e.sRight);
+          idealX = useRight ? (e.sRight - 10) : (e.sLeft + 10);
+          idealY = e.sBottom + 24;
+        }
       } else if (e.sRight < e.tLeft - 24) {
         // Source card is to the left of Target card
         sx = e.sRight; sDir = 1;
@@ -1618,15 +1718,39 @@ def main() -> int:
 
       var distMoved = Math.hypot(best.x - spec.anchorX, best.y - spec.anchorY);
       if (distMoved > 52) {
-        svg.appendChild(el("line", {
-          x1: best.x,
-          y1: best.y,
-          x2: spec.anchorX,
-          y2: spec.anchorY,
-          stroke: spec.isSelf ? "#c4b5fd" : "#93c5fd",
-          "stroke-width": 1.3,
-          "stroke-dasharray": "3,3"
-        }));
+        function segClearOfCards(x1, y1, x2, y2) {
+          for (var s = 1; s < 24; s++) {
+            var t = s / 24;
+            var px = x1 + (x2 - x1) * t;
+            var py = y1 + (y2 - y1) * t;
+            for (var ci = 0; ci < cardBoxes.length; ci++) {
+              var cb = cardBoxes[ci];
+              if (px >= cb.left - 2 && px <= cb.right + 2 && py >= cb.top - 2 && py <= cb.bottom + 2) {
+                return false;
+              }
+            }
+          }
+          return true;
+        }
+        var leaderPathD = "";
+        if (segClearOfCards(best.x, best.y, spec.anchorX, spec.anchorY)) {
+          leaderPathD = "M " + best.x + " " + best.y + " L " + spec.anchorX + " " + spec.anchorY;
+        } else if (segClearOfCards(best.x, best.y, best.x, spec.anchorY) && segClearOfCards(best.x, spec.anchorY, spec.anchorX, spec.anchorY)) {
+          leaderPathD = "M " + best.x + " " + best.y + " L " + best.x + " " + spec.anchorY + " L " + spec.anchorX + " " + spec.anchorY;
+        } else if (segClearOfCards(best.x, best.y, spec.anchorX, best.y) && segClearOfCards(spec.anchorX, best.y, spec.anchorX, spec.anchorY)) {
+          leaderPathD = "M " + best.x + " " + best.y + " L " + spec.anchorX + " " + best.y + " L " + spec.anchorX + " " + spec.anchorY;
+        }
+        if (leaderPathD) {
+          var leaderEl = el("path", {
+            class: "erd-leader",
+            d: leaderPathD,
+            fill: "none",
+            stroke: spec.isSelf ? "#c4b5fd" : "#93c5fd",
+            "stroke-width": 1.3,
+            "stroke-dasharray": "3,3"
+          });
+          svg.insertBefore(leaderEl, svg.firstChild);
+        }
       }
 
       var g = el("g", { class: "erd-pill", "data-erd-pill-label": spec.label });

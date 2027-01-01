@@ -986,6 +986,10 @@ def validate_install_and_compliance_scripts(repo_root: Path) -> list[str]:
                 '[Table("Lessons")]\npublic class Lesson {\n  [PrimaryKey, AutoIncrement] public int Id { get; set; }\n  [NotNull] public string Topic { get; set; }\n  public DateTime ScheduledAt { get; set; }\n  [ForeignKey(typeof(Course))] public int CourseId { get; set; }\n  [ForeignKey(typeof(Teacher))] public int TeacherId { get; set; }\n}\n',
                 encoding="utf-8",
             )
+            (diag_eval_dir / "Models/Rating.cs").write_text(
+                '[Table("Ratings")]\npublic class Rating {\n  [PrimaryKey, AutoIncrement] public int Id { get; set; }\n  [ForeignKey(typeof(Course))] public int CourseId { get; set; }\n  [ForeignKey(typeof(Student))] public int StudentId { get; set; }\n  public int Stars { get; set; }\n  [ManyToOne] public Course Course { get; set; }\n  [ManyToOne] public Student Student { get; set; }\n}\n',
+                encoding="utf-8",
+            )
             (diag_eval_dir / "Models/Category.cs").write_text(
                 '[Table("Categories")]\npublic class Category {\n  [PrimaryKey, AutoIncrement] public int Id { get; set; }\n  [NotNull] public string Name { get; set; }\n  [ForeignKey(typeof(Category))] public int? ParentId { get; set; }\n}\n',
                 encoding="utf-8",
@@ -1010,7 +1014,7 @@ def validate_install_and_compliance_scripts(repo_root: Path) -> list[str]:
                     errors.append("Generate-Architecture-Diagrams.py leaked Mermaid tilde 'Task~string?~' into HTML UML!")
                 if "GetKeyAsync" not in preview_html or "OnPropertyChanged" not in preview_html:
                     errors.append("Generate-Architecture-Diagrams.py missed interface methods or protected methods in UML!")
-                # Deterministic ERD assertions: shared PK/FK 1:1, true junction vs 2-FK business entity, self-referencing FK
+                # Deterministic ERD assertions: shared PK/FK 1:1, true junction vs 2-FK business entities (with and without [ManyToOne]), self-referencing FK
                 if "int StudentId PK,FK" not in erd_mmd_text or 'Students ||--|| StudentProfiles : "StudentId (1:1)"' not in erd_mmd_text:
                     errors.append(f"Architecture-ERD.mmd did not emit PK,FK and ||--|| for 1:1 StudentProfile: {erd_mmd_text}")
                 if 'Categories ||--o{ Categories : "ParentId (1:N)"' not in erd_mmd_text:
@@ -1021,11 +1025,13 @@ def validate_install_and_compliance_scripts(repo_root: Path) -> list[str]:
                     errors.append("Architecture-Preview.html did not classify Enrollment as a Junction (erd-amber) table!")
                 if 'erd-card erd-amber" data-erd-entity="Lesson"' in preview_html or 'erd-card erd-blue" data-erd-entity="Lesson"' not in preview_html:
                     errors.append("Architecture-Preview.html misclassified regular 2-FK entity Lesson as Junction instead of erd-blue (צד ה-N)!")
+                if 'erd-card erd-amber" data-erd-entity="Rating"' in preview_html or 'erd-card erd-blue" data-erd-entity="Rating"' not in preview_html:
+                    errors.append("Architecture-Preview.html misclassified regular 2-FK entity Rating (with [ManyToOne] navs + Stars column) as Junction instead of erd-blue!")
                 if 'data-erd-fk-target="Category" data-erd-fk-col="ParentId"' not in preview_html:
                     errors.append("Architecture-Preview.html missing self-referencing FK attribute for Category.ParentId!")
                 fk_target_count = len(re.findall(r'data-erd-fk-target="[^"]+"', preview_html))
-                if fk_target_count != 7:
-                    errors.append(f"Expected 7 ERD FK edges in Architecture-Preview.html, found {fk_target_count}.")
+                if fk_target_count != 9:
+                    errors.append(f"Expected 9 ERD FK edges in Architecture-Preview.html, found {fk_target_count}.")
 
                 # Multi-viewport (1440px, 1100px, 780px) SVG layout & zero-collision check
                 try:
@@ -1075,9 +1081,9 @@ def validate_install_and_compliance_scripts(repo_root: Path) -> list[str]:
                                 };
                             }''')
                             pg.close()
-                            if layout_stats["edgesCount"] != 7 or not layout_stats["hasOneToOne"] or not layout_stats["hasSelfLoop"]:
+                            if layout_stats["edgesCount"] != 9 or not layout_stats["hasOneToOne"] or not layout_stats["hasSelfLoop"]:
                                 errors.append(f"ERD SVG edges incomplete at width {vp_w}px: {layout_stats}")
-                            if layout_stats["pillsCount"] != 7:
+                            if layout_stats["pillsCount"] != 9:
                                 errors.append(f"ERD SVG pills count mismatch at width {vp_w}px: {layout_stats}")
                             if layout_stats["pillCollisions"]:
                                 errors.append(f"ERD pill-to-pill collision at width {vp_w}px: {layout_stats['pillCollisions']}")
@@ -1089,15 +1095,43 @@ def validate_install_and_compliance_scripts(repo_root: Path) -> list[str]:
                 except Exception as exc:
                     errors.append(f"ERD Playwright multi-viewport check failed: {exc}")
 
-                for expected_art in (
-                    "Learning/Diagrams/Architecture-ERD.mmd",
+                png_arts = (
                     "Learning/Images/Architecture-ERD.png",
                     "Learning/Images/Architecture-Overview.png",
                     "Learning/Images/Screen-Flow.png",
                     "Learning/Images/Architecture-UML.png",
-                ):
+                )
+                for expected_art in ("Learning/Diagrams/Architecture-ERD.mmd",) + png_arts:
                     if not (diag_eval_dir / expected_art).is_file():
                         errors.append(f"Generate-Architecture-Diagrams.py did not generate expected artifact: {expected_art}")
+                if all((diag_eval_dir / a).is_file() for a in png_arts):
+                    png_hashes = {sha256_file(diag_eval_dir / a) for a in png_arts}
+                    if len(png_hashes) != 4:
+                        errors.append(f"Generate-Architecture-Diagrams.py produced duplicate PNG images across sections (unique hashes={len(png_hashes)}/4)!")
+
+                # Verify non-Playwright Chrome CLI per-section fallback when a system browser is present
+                diag_spec = importlib.util.spec_from_file_location("diag_mod_cli_eval", diag_py)
+                diag_mod = importlib.util.module_from_spec(diag_spec)
+                diag_spec.loader.exec_module(diag_mod)
+                if diag_mod._find_chrome_cli():
+                    cli_img_dir = diag_eval_dir / "Learning/Images-CLI"
+                    cli_img_dir.mkdir(parents=True, exist_ok=True)
+                    cli_saved = diag_mod.capture_diagram_images_chrome_cli(
+                        diag_eval_dir / "Learning/Diagrams/Architecture-Preview.html",
+                        cli_img_dir,
+                    )
+                    if len(cli_saved) != 4:
+                        errors.append(f"Chrome CLI fallback did not produce all 4 per-section PNGs: {[p.name for p in cli_saved]}")
+                    else:
+                        cli_hashes = {sha256_file(p) for p in cli_saved}
+                        if len(cli_hashes) != 4:
+                            errors.append(f"Chrome CLI fallback produced duplicate PNGs across sections (unique hashes={len(cli_hashes)}/4)!")
+                        erd_cli_bytes = (cli_img_dir / "Architecture-ERD.png").read_bytes()
+                        if len(erd_cli_bytes) >= 24 and erd_cli_bytes[:8] == b"\x89PNG\r\n\x1a\n":
+                            import struct as _struct
+                            erd_w, erd_h = _struct.unpack(">II", erd_cli_bytes[16:24])
+                            if erd_h <= 1800:
+                                errors.append(f"Chrome CLI fallback Architecture-ERD.png height ({erd_w}x{erd_h}) looks truncated instead of full isolated ERD section!")
 
             # 12d. Export-Docs-Pdfs.py cross-platform individual guide & HTML diagram PDF+HTML export regression test
             exp_eval_dir = tmp_path / "export_v113_eval"
