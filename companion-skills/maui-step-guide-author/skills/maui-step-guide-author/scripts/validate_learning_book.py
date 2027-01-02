@@ -57,6 +57,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--project-root", default="", help="Optional project root for screen-image and PDF freshness checks")
     parser.add_argument("--placeholder", action="append", default=[], help="Additional token that must not appear in final output")
     parser.add_argument("--offline", "--skip-link-check", dest="offline", action="store_true", help="Skip live HTTP reachability checks for external links (syntax and clickable <a> checks still run)")
+    parser.add_argument("--strict-guides", action="store_true", help="Promote guide Markdown warnings (such as bare fences missing a language tag) to blocking errors")
     return parser.parse_args()
 
 
@@ -653,6 +654,209 @@ def validate_pdf(pdf_path: Path, placeholders: tuple[str, ...], html_path: Path 
     return issues
 
 
+_GUIDE_NEW_MARKER_RE = re.compile(r"^\s*(?://|#|<!--)\s*\[NEW-(START|END)\]\s*(?:-->)?\s*$")
+_GUIDE_COMPLETE_MARKER_RE = re.compile(r"^\s*<!--\s*\[COMPLETE-FILE\]\s*-->\s*$", re.IGNORECASE)
+_GUIDE_FENCE_OPEN_RE = re.compile(r"^\s*(`{3,}|~{3,})(.*)$")
+_GUIDE_HEADING_RE = re.compile(r"^\s*(#{1,6})\s+(.+?)\s*$")
+_GUIDE_COMPLETE_HEADING_RE = re.compile(r"(הקוד\s+המלא|הקובץ\s+המלא|complete\s+assembled)", re.IGNORECASE)
+_GUIDE_NON_COMPLETE_HEADING_RE = re.compile(r"(שלב\s+[א-ת]'|דוגמה\s+חלקית|partial\s+snippet)", re.IGNORECASE)
+_GUIDE_OMISSION_PLACEHOLDER_RE = re.compile(
+    r"(?://\s*\.\.\.\s*הושמט|/\*\s*\.\.\.\s*\*/|<!--\s*\.\.\.\s*-->|<!--\s*שלב\s+[א-ת]'|(?:<!--|//)\s*שורה\s+\d+\s*:)",
+    re.IGNORECASE,
+)
+_GUIDE_IMAGE_RE = re.compile(r"!\[[^\]]*\]\(([^)]+)\)")
+
+
+def _is_valid_image_file(path: Path) -> bool:
+    """Verify non-empty image file with a valid PNG/JPEG/GIF/WEBP/BMP/SVG header."""
+    try:
+        if path.stat().st_size <= 0:
+            return False
+        head = path.read_bytes()[:512]
+    except OSError:
+        return False
+    if head.startswith(b"\x89PNG\r\n\x1a\n") or head.startswith(b"\xff\xd8\xff"):
+        return True
+    if head.startswith((b"GIF87a", b"GIF89a")) or head.startswith(b"BM"):
+        return True
+    if len(head) >= 12 and head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+        return True
+    if path.suffix.lower() == ".svg":
+        return "<svg" in head.decode("utf-8", errors="ignore").lstrip().lower()
+    return False
+
+
+def _extract_markdown_image_target(raw_target: str) -> str:
+    """Extract Markdown image path while preserving spaces and stripping optional title."""
+    raw_t = raw_target.strip()
+    if raw_t.startswith("<") and ">" in raw_t:
+        return raw_t[1:raw_t.index(">")].strip()
+    return re.sub(r'\s+(?:"[^"]*"|\'[^\']*\')\s*$', "", raw_t).strip()
+
+
+def validate_guide_markdown_file(
+    md_path: Path,
+    display_label: str | None = None,
+    strict_guides: bool = False,
+    strict_fence_language: bool | None = None,
+) -> tuple[list[dict[str, object]], list[dict[str, object]]]:
+    """Deterministically lint a Markdown learning guide.
+
+    Returns (issues, warnings). To preserve full Minor-release backward compatibility with
+    v1.14.2 student projects, missing-fence-language and placeholder-in-complete-file default
+    to non-blocking warnings (exit 0) and are promoted to blocking issues when
+    strict_guides=True / --strict-guides is enabled.
+    """
+    strict = strict_guides or bool(strict_fence_language)
+    issues: list[dict[str, object]] = []
+    warnings: list[dict[str, object]] = []
+    label = display_label or md_path.name
+    text = md_path.read_text(encoding="utf-8", errors="ignore")
+
+    in_fence = False
+    fence_char = "`"
+    fence_len = 0
+    fence_start_line = 0
+    open_hl_line: int | None = None
+    complete_heading_level: int | None = None
+    explicit_complete_next = False
+    fence_is_complete = False
+
+    for line_no, line in enumerate(text.splitlines(), start=1):
+        if not in_fence:
+            if _GUIDE_COMPLETE_MARKER_RE.match(line):
+                explicit_complete_next = True
+                continue
+
+            h_match = _GUIDE_HEADING_RE.match(line)
+            if h_match:
+                h_level = len(h_match.group(1))
+                h_text = h_match.group(2)
+                explicit_complete_next = False
+                if _GUIDE_COMPLETE_HEADING_RE.search(h_text):
+                    complete_heading_level = h_level
+                elif complete_heading_level is not None and (
+                    h_level <= complete_heading_level or _GUIDE_NON_COMPLETE_HEADING_RE.search(h_text)
+                ):
+                    complete_heading_level = None
+                continue
+
+            f_match = _GUIDE_FENCE_OPEN_RE.match(line)
+            if f_match:
+                in_fence = True
+                fence_token = f_match.group(1)
+                fence_char = fence_token[0]
+                fence_len = len(fence_token)
+                fence_start_line = line_no
+                open_hl_line = None
+                fence_is_complete = explicit_complete_next or (complete_heading_level is not None)
+                explicit_complete_next = False
+                info = f_match.group(2).strip()
+                if not info:
+                    entry: dict[str, object] = {
+                        "kind": "missing-fence-language",
+                        "message": f"{label}:{line_no}: fenced code block is missing an explicit language tag (e.g. csharp, xml, text).",
+                    }
+                    if strict:
+                        issues.append(entry)
+                    else:
+                        warnings.append(entry)
+                continue
+
+            for raw_target in _GUIDE_IMAGE_RE.findall(line):
+                target = _extract_markdown_image_target(raw_target)
+                if not target or target.startswith(("http://", "https://", "data:")):
+                    continue
+                norm = urllib.parse.unquote(target.split("#", 1)[0]).replace("\\", "/")
+                resolved = (md_path.parent / norm).resolve()
+                if not resolved.is_file():
+                    issues.append({
+                        "kind": "missing-guide-image",
+                        "message": f"{label}:{line_no}: referenced guide image does not exist ('{target}').",
+                    })
+                elif not _is_valid_image_file(resolved):
+                    issues.append({
+                        "kind": "corrupt-guide-image",
+                        "message": f"{label}:{line_no}: referenced guide image is empty or has an invalid image header ('{target}').",
+                    })
+        else:
+            close_re = re.compile(rf"^\s*{re.escape(fence_char)}{{{fence_len},}}\s*$")
+            if close_re.match(line):
+                if open_hl_line is not None:
+                    issues.append({
+                        "kind": "unbalanced-highlight-markers",
+                        "message": f"{label}:{open_hl_line}: unclosed [NEW-START] inside code block (opened at line {fence_start_line}, closed at line {line_no}).",
+                    })
+                in_fence = False
+                fence_len = 0
+                open_hl_line = None
+                fence_is_complete = False
+                continue
+
+            m_match = _GUIDE_NEW_MARKER_RE.match(line)
+            if m_match:
+                kind = m_match.group(1)
+                if kind == "START":
+                    if open_hl_line is not None:
+                        issues.append({
+                            "kind": "unbalanced-highlight-markers",
+                            "message": f"{label}:{line_no}: nested [NEW-START] before closing previous [NEW-START] from line {open_hl_line}.",
+                        })
+                    else:
+                        open_hl_line = line_no
+                else:
+                    if open_hl_line is None:
+                        issues.append({
+                            "kind": "unbalanced-highlight-markers",
+                            "message": f"{label}:{line_no}: [NEW-END] found without a matching [NEW-START].",
+                        })
+                    else:
+                        open_hl_line = None
+                continue
+
+            if fence_is_complete and _GUIDE_OMISSION_PLACEHOLDER_RE.search(line):
+                ph_entry: dict[str, object] = {
+                    "kind": "placeholder-in-complete-file",
+                    "message": f"{label}:{line_no}: omission placeholder found inside a complete-file section ('{line.strip()[:80]}').",
+                }
+                if strict:
+                    issues.append(ph_entry)
+                else:
+                    warnings.append(ph_entry)
+
+    if in_fence and open_hl_line is not None:
+        issues.append({
+            "kind": "unbalanced-highlight-markers",
+            "message": f"{label}:{open_hl_line}: unclosed [NEW-START] in unclosed code block.",
+        })
+
+    return issues, warnings
+
+
+def validate_guide_markdown_files(
+    project_root: Path,
+    strict_guides: bool = False,
+    strict_fence_language: bool | None = None,
+) -> tuple[list[dict[str, object]], list[dict[str, object]]]:
+    """Run validate_guide_markdown_file across all Learning/Guides/*.md files (excluding README.md)."""
+    guides_dir = project_root / "Learning" / "Guides"
+    if not guides_dir.is_dir():
+        return [], []
+    all_issues: list[dict[str, object]] = []
+    all_warnings: list[dict[str, object]] = []
+    for md_file in sorted(guides_dir.glob("*.md")):
+        if md_file.name.lower() == "readme.md":
+            continue
+        file_issues, file_warnings = validate_guide_markdown_file(
+            md_file,
+            display_label=f"Learning/Guides/{md_file.name}",
+            strict_guides=strict_guides or bool(strict_fence_language),
+        )
+        all_issues.extend(file_issues)
+        all_warnings.extend(file_warnings)
+    return all_issues, all_warnings
+
+
 def main() -> int:
     args = parse_args()
     html_path = Path(args.html).resolve()
@@ -674,8 +878,11 @@ def main() -> int:
         project_root = Path.cwd().resolve()
 
     docs_dir = pdf_path.parent if pdf_path.parent.name.lower() == "docs" else None
-    report: dict[str, object] = {"html": str(html_path), "pdf": str(pdf_path), "issues": []}
+    report: dict[str, object] = {"html": str(html_path), "pdf": str(pdf_path), "issues": [], "warnings": []}
     report["issues"].extend(validate_screens_and_pdf_freshness(project_root, pdf_path))
+    guide_issues, guide_warnings = validate_guide_markdown_files(project_root, strict_guides=args.strict_guides)
+    report["issues"].extend(guide_issues)
+    report["warnings"].extend(guide_warnings)
     try:
         report["issues"].extend(validate_html(html_path))
         report["issues"].extend(validate_external_links(html_path, offline=args.offline))
@@ -686,6 +893,8 @@ def main() -> int:
 
     report["passed"] = not report["issues"]
     report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    for warn in report["warnings"]:
+        print(f"[WARN] {warn['kind']}: {warn['message']}", file=sys.stderr)
     if report["passed"]:
         print(f"PASS: learning-book validation report written to {report_path}")
         return 0

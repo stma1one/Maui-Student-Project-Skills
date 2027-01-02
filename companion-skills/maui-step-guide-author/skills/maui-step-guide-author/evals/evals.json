@@ -137,6 +137,142 @@
         "companion-skills/maui-step-guide-author/skills/maui-step-guide-author/scripts/generate_book_pdf.py",
         "companion-skills/maui-step-guide-author/skills/maui-step-guide-author/scripts/validate_learning_book.py"
       ]
+    },
+    {
+      "id": "generic-layer-order-and-precode-prose-analysis",
+      "prompt": "Author a Hebrew learning chapter for a .NET MAUI Trip Planner screen containing TripStop (Model), ITripService (Service), TripMapViewModel (ViewModel), StatusColorConverter and DistanceFormatConverter (IValueConverters), TripMapPage.xaml, and TripMapPage.xaml.cs.",
+      "expected_output": "Present layers in Producer-Before-Consumer dependency order (TripStop -> ITripService -> TripMapViewModel -> StatusColorConverter & DistanceFormatConverter -> TripMapPage.xaml & Code-Behind -> Wiring), include a concise Hebrew pre-code prose breakdown for core classes (tiered shorter for trivial converters), and preserve the block map / evidence discipline.",
+      "assertions": {
+        "must_contain": [
+          "TripStop",
+          "ITripService",
+          "TripMapViewModel",
+          "StatusColorConverter",
+          "DistanceFormatConverter",
+          "TripMapPage.xaml"
+        ],
+        "must_match_regex": [
+          "TripStop[\\s\\S]+ITripService[\\s\\S]+TripMapViewModel[\\s\\S]+StatusColorConverter[\\s\\S]+DistanceFormatConverter[\\s\\S]+TripMapPage\\.xaml",
+          "מה הרכיב עושה[\\s\\S]+איך הרכיב עובד",
+          "[\\u0590-\\u05FF]"
+        ],
+        "must_not_contain": [
+          "TODO: replace"
+        ]
+      },
+      "files": []
+    },
+    {
+      "id": "member-table-atomic-rows-and-private-filter",
+      "prompt": "Write the ViewModel documentation section (above and including the C# class) for a MAUI CameraScanViewModel (inheriting from BaseViewModel which provides Title and IsLoading bound in XAML) with private readonly ICameraService _cameraService, public properties IsScanning (bool), FlashEnabled (bool), CapturedCount (int), StatusText (string) backed by private fields (_isScanning, _flashEnabled, _capturedCount, _statusText), CaptureCommand, ToggleFlashCommand, and LoadAsync().",
+      "expected_output": "Place a member table above the C# code with real C# types where every public property, command, and method gets its own dedicated row (no comma/slash grouping). Omit mechanical private backing fields (_isScanning, _flashEnabled, _capturedCount, _statusText) from the table, keep injected dependency _cameraService, and note inherited BaseViewModel members used in XAML.",
+      "assertions": {
+        "must_contain": [
+          "_cameraService",
+          "IsScanning",
+          "FlashEnabled",
+          "CapturedCount",
+          "StatusText",
+          "CaptureCommand",
+          "ToggleFlashCommand",
+          "LoadAsync()",
+          "BaseViewModel"
+        ],
+        "must_match_regex": [
+          "\\|\\s*`?_cameraService`?\\s*\\|[\\s\\S]+\\|\\s*`?IsScanning`?\\s*\\|\\s*`?bool`?\\s*\\|[\\s\\S]+\\|\\s*`?LoadAsync\\(\\)`?\\s*\\|\\s*`?Task`?\\s*\\|[\\s\\S]+```csharp"
+        ],
+        "must_not_contain": [
+          "IsScanning, FlashEnabled",
+          "IsScanning / FlashEnabled",
+          "CaptureCommand, ToggleFlashCommand"
+        ],
+        "must_not_match_regex": [
+          "\\|\\s*`?_(?:isScanning|flashEnabled|capturedCount|statusText)`?\\s*\\|"
+        ]
+      },
+      "files": []
+    },
+    {
+      "id": "csharp-multiline-property-indentation",
+      "prompt": "Write the C# implementation of a MAUI ViewModel with an auto-property Title, INotifyPropertyChanged setter (calling OnPropertyChanged()), a multi-statement Command lambda, a foreach loop, and try/catch/finally async error handling for high-school students.",
+      "expected_output": "Format properties containing setter logic, multi-statement lambdas, and foreach/try/catch/finally blocks with clean 4-space multi-line indentation while allowing standard auto-properties.",
+      "assertions": {
+        "must_contain": [
+          "OnPropertyChanged()",
+          "```csharp"
+        ],
+        "must_not_match_regex": [
+          "public\\s+[\\w<>?]+\\s+\\w+\\s*\\{\\s*get\\s*=>[^\\n]+set\\s*\\{[^\\n]*OnPropertyChanged",
+          "\\bcatch\\s*\\([^)]+\\)\\s*\\{[^\\n}]+\\}",
+          "\\bfinally\\s*\\{[^\\n}]+\\}",
+          "\\bforeach\\s*\\([^)]+\\)\\s*\\{[^\\n}]+\\}",
+          "=>\\s*\\{[^\\n}]*;[^\\n}]*;[^\\n}]*\\}"
+        ]
+      },
+      "files": []
+    },
+    {
+      "id": "ui-layout-anatomy-source-agnostic-and-overlay-guard",
+      "prompt": "Before writing the XAML for a MAUI Map & Gestures screen that already has a live MAUI DevFlow screenshot (MapPage-live.png), prepare the visual screen anatomy section mapping the screenshot regions to MAUI layouts and controls.",
+      "expected_output": "Use the live MAUI DevFlow screenshot (MapPage-live.png) directly without requiring an HTML mockup, embed Learning/Images/MapPage-Layout-Anatomy.png titled 'אנטומיית פריסת המסך' / 'UI Layout Anatomy' (never 'צילום רנטגן'), measure zone bounds from the MAUI DevFlow visual tree (or Playwright DOM for Route B mockups), and place row labels in a proportional external non-overlapping rail.",
+      "assertions": {
+        "must_contain": [
+          "MapPage-live.png",
+          "MapPage-Layout-Anatomy.png",
+          "UI Layout Anatomy",
+          "MAUI DevFlow"
+        ],
+        "must_match_regex": [
+          "!\\[[^\\]]+\\]\\([^)]*MapPage-Layout-Anatomy\\.png\\)"
+        ],
+        "must_not_contain": [
+          "צילום רנטגן",
+          "תמונת רנטגן"
+        ]
+      },
+      "files": []
+    },
+    {
+      "id": "staged-xaml-and-codebehind-with-stage-highlighting",
+      "prompt": "Author the View section (XAML + Code-Behind) for a MAUI MapPage with GestureRecognizers, teaching both files incrementally before showing the complete assembled files.",
+      "expected_output": "Split XAML and Code-Behind into progressive stages using language-tagged fences (```xml / ```csharp), standalone [NEW-START]/[NEW-END] comment markers, a 'מטרת השלב ודגשים' summary per stage, OnAppearing lifecycle handling, and complete assembled files at the end with zero omission placeholders.",
+      "assertions": {
+        "must_contain": [
+          "```xml",
+          "```csharp",
+          "[NEW-START]",
+          "[NEW-END]",
+          "מטרת השלב",
+          "OnAppearing",
+          "הקוד המלא"
+        ],
+        "must_match_regex": [
+          "\\[NEW-START\\][\\s\\S]+\\[NEW-END\\][\\s\\S]+הקוד המלא"
+        ]
+      },
+      "files": []
+    },
+    {
+      "id": "pdf-export-highlight-legend-and-clean-code-wrappers",
+      "prompt": "Export a Hebrew MAUI guide containing [NEW-START]/[NEW-END] stage highlights and multi-line comments to standalone PDF (export_docs_pdfs.py) and the unified Learning Book PDF (generate_book_pdf.py), and lint the guide with validate_learning_book.py.",
+      "expected_output": "Both export_docs_pdfs.py and generate_book_pdf.py use standalone marker regex matching, balanced multi-line Pygments <span> splitting, .hl-added + .code-hl-legend ('ממורקר = הקוד החדש בשלב זה'), clean fence/code_block overrides with zero <pre><code><div class=\"code-block\" wrappers, and validate_learning_book.py lints marker balance, fence language tags, complete-file placeholders, and embedded guide images.",
+      "assertions": {
+        "must_contain": [
+          "code-hl-legend",
+          "hl-added",
+          "export_docs_pdfs.py",
+          "generate_book_pdf.py",
+          "validate_learning_book.py"
+        ],
+        "must_not_contain": [
+          "<pre><code><div class=\"code-block\""
+        ]
+      },
+      "files": [
+        "companion-skills/maui-step-guide-author/skills/maui-step-guide-author/scripts/export_docs_pdfs.py",
+        "companion-skills/maui-step-guide-author/skills/maui-step-guide-author/scripts/generate_book_pdf.py",
+        "companion-skills/maui-step-guide-author/skills/maui-step-guide-author/scripts/validate_learning_book.py"
+      ]
     }
   ]
 }

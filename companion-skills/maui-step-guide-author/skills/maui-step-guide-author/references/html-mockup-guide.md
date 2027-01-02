@@ -205,3 +205,15 @@ After rendering any diagram PNG (whether via `Capture-Mockup-Blocks.py`, `Genera
 ## Cross-Cutting Architecture Overview Template (Layers + Side Infrastructure)
 
 When documenting a multi-layer stage or milestone, you may also author `Learning/Mockups/<Stage>-Architecture.html` combining horizontal layers (`Views + ViewModels` -> `Services` -> `Provider / Persistence`) with a right/left **Cross-Cutting Infrastructure** sidebar (`Configuration`, `SecureStorage / Essentials`, `Error Handling`, `DI Container`) and a bottom *"למה זה בנוי כך?"* rationale box, captured with `--viewport-width 1120`.
+
+## UI Layout Anatomy Diagrams (Source-Agnostic: Live DevFlow Screenshot or HTML Mockup)
+
+Before presenting staged XAML code for a screen, create a **UI Layout Anatomy (`אנטומיית פריסת המסך`)** figure saved at `Learning/Images/<ScreenName>-Layout-Anatomy.png` (existence is validated automatically by `Validate-Learning-Book.py`) that maps the visible screen directly to its MAUI layout hierarchy (`ContentPage -> Grid / StackLayout -> core controls`).
+
+1. **Source-Agnostic Base Image, State & Privacy:** Use the real **`MAUI DevFlow` runtime screenshot** (`Learning/Images/<ScreenName>-live.png` or `*-android.png`) whenever Route A captured one, using realistic populated sample data (never real student PII, phone numbers, or API tokens; note empty-state behavior separately if relevant). Fall back to the **HTML mockup overview** (`Learning/Images/<ScreenName>-overview.png`) only when no live screenshot is available, clearly labelling it as an HTML teaching model.
+2. **Professional Terminology:** Always title the diagram **"אנטומיית פריסת המסך (`UI Layout Anatomy`)"** or **"מיפוי היררכיית הפקדים (`Visual Tree Breakdown`)"** — never informal metaphors such as "צילום רנטגן".
+3. **Accurate Bounds Measurement & Scale-Aware External Label Rail:**
+   - **Route A (Live DevFlow screenshot):** When `MAUI DevFlow` visual-tree coordinates are available (accounting for status-bar inset and display density scaling), use them as the preferred measurement source rather than guessing percentages by eye.
+   - **Route B (HTML mockup):** Measure exact section bounds via Playwright DOM `getBoundingClientRect()` relative to `[data-guide-overview]`.
+   - Place row/zone badges (`Row 0`, `Row 1`, `Row 2 (*)`) in a dedicated **external tag rail** beside the device frame scaled proportionally to the frame width (`>= 18%` of device frame width, e.g., `>= 74px` at a standard 390–420px mobile preview width), rather than stamping badges on top of buttons or cards.
+   - Visually inspect the rendered `Learning/Images/<ScreenName>-Layout-Anatomy.png` with `read_file` before embedding to confirm zero clipped tags and zero overlap.

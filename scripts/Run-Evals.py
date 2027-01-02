@@ -1188,6 +1188,26 @@ def validate_install_and_compliance_scripts(repo_root: Path) -> list[str]:
                     errors.append("Export-Docs-Pdfs.py did not rewrite internal .md/diagram links to relative Docs/ .html targets!")
                 if 'href="02-Next-Guide.md"' in g1_html:
                     errors.append("Export-Docs-Pdfs.py leaked raw .md href into rendered HTML!")
+                if 'class="code-hl-legend"' not in g1_html or 'class="hl-added"' not in g1_html:
+                    errors.append("Export-Docs-Pdfs.py did not render .code-hl-legend and .hl-added for [NEW-START]/[NEW-END] block!")
+                if "[NEW-START]" in g1_html or "[NEW-END]" in g1_html:
+                    errors.append("Export-Docs-Pdfs.py leaked raw [NEW-START]/[NEW-END] markers into rendered HTML!")
+                if re.search(r'<pre><code[^>]*>\s*<div class="code-block"', g1_html):
+                    errors.append("Export-Docs-Pdfs.py emitted redundant <pre><code> wrapper around .code-block!")
+
+                # Also verify Generate-Learning-Book-Pdf.py handles [NEW-START]/[NEW-END] and emits clean .code-block wrappers
+                book_hl_html = gen_mod.generate_html_document(
+                    "# מדריך\n\n```xml\n<!-- [NEW-START] -->\n<Label Text=\"Hello\" />\n<!-- [NEW-END] -->\n```\n",
+                    {"app_name": "SampleApp"},
+                    exp_eval_dir / "Learning",
+                    [],
+                )
+                if 'class="code-hl-legend"' not in book_hl_html or 'class="hl-added"' not in book_hl_html:
+                    errors.append("Generate-Learning-Book-Pdf.py did not render .code-hl-legend and .hl-added for [NEW-START]/[NEW-END] block!")
+                if "[NEW-START]" in book_hl_html or "[NEW-END]" in book_hl_html:
+                    errors.append("Generate-Learning-Book-Pdf.py leaked raw [NEW-START]/[NEW-END] markers into rendered HTML!")
+                if re.search(r'<pre><code[^>]*>\s*<div class="code-block"', book_hl_html):
+                    errors.append("Generate-Learning-Book-Pdf.py emitted redundant <pre><code> wrapper around .code-block!")
 
                 # Verify Validate-Learning-Book.py internal link checker accepts valid Docs/ links and catches all bad link classes
                 vlb_mod_spec = importlib.util.spec_from_file_location("vlb_link_check", repo_root / "project-template/Scripts/Validate-Learning-Book.py")
@@ -1436,6 +1456,170 @@ def validate_install_and_compliance_scripts(repo_root: Path) -> list[str]:
                 notes_content = notes_file.read_text(encoding="utf-8")
                 if f"## [{pkg_ver}]" not in notes_content or "### Teacher Upgrade Action" not in notes_content:
                     errors.append("Build-Release-Zip.py extracted release notes missing version heading or Teacher Upgrade Action.")
+
+        # 15. Guide Markdown linter & PDF highlighter edge-case parity regression tests (v1.15.0)
+        v115_dir = tmp_path / "v115_guide_lint"
+        (v115_dir / "Learning/Guides").mkdir(parents=True, exist_ok=True)
+        (v115_dir / "Learning/Images").mkdir(parents=True, exist_ok=True)
+        png_stub = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
+        (v115_dir / "Learning/Images/MapPage-Layout-Anatomy.png").write_bytes(png_stub)
+        (v115_dir / "Learning/Images/Map Page Anatomy.png").write_bytes(png_stub)
+        (v115_dir / "Learning/Images/Corrupt.png").write_bytes(b"not-a-valid-png")
+
+        vlb_v115_spec = importlib.util.spec_from_file_location("vlb_v115_mod", repo_root / "project-template/Scripts/Validate-Learning-Book.py")
+        vlb_v115 = importlib.util.module_from_spec(vlb_v115_spec)
+        vlb_v115_spec.loader.exec_module(vlb_v115)
+
+        good_guide = v115_dir / "Learning/Guides/01-Good-Guide.md"
+        good_guide.write_text(
+            "# מדריך תקין\n\n"
+            "![אנטומיית פריסת המסך](../Images/MapPage-Layout-Anatomy.png)\n"
+            "![נתיב עם רווחים](../Images/Map Page Anatomy.png \"כותרת\")\n"
+            "![נתיב מקודד](../Images/Map%20Page%20Anatomy.png)\n\n"
+            "#### שלב א'\n"
+            "```csharp\n// [NEW-START]\npublic string Title { get; set; } = \"Map\";\n// [NEW-END]\n```\n\n"
+            "### הקוד המלא של המסך\n"
+            "#### `MapPage.xaml`\n"
+            "```xml\n<ContentPage>\n    <!-- שלב הטעינה -->\n    <Label Text=\"OK\" />\n</ContentPage>\n```\n\n"
+            "## סעיף הבא (מחוץ לקובץ מלא — אין זליגה)\n"
+            "```xml\n<!-- ... -->\n<!-- שלב ב': מותר כאן כי יצאנו מסעיף הקוד המלא -->\n```\n",
+            encoding="utf-8",
+        )
+        good_lint_issues, good_lint_warnings = vlb_v115.validate_guide_markdown_file(good_guide, strict_guides=True)
+        if good_lint_issues or good_lint_warnings:
+            errors.append(f"Validate-Learning-Book.py flagged a valid guide (spaces, nested heading exit, '<!-- שלב הטעינה -->'): issues={good_lint_issues}, warnings={good_lint_warnings}")
+
+        bad_guide = v115_dir / "Learning/Guides/02-Bad-Guide.md"
+        bad_guide.write_text(
+            "# מדריך שגוי\n\n"
+            "![תמונה חסרה](../Images/DoesNotExist.png)\n"
+            "![תמונה פגומה](../Images/Corrupt.png)\n\n"
+            "```\nplain backtick fence without language tag\n```\n\n"
+            "~~~\nplain tilde fence without language tag\n~~~\n\n"
+            "```csharp\n// [NEW-START]\npublic int Count { get; set; }\n```\n\n"
+            "### הקוד המלא של `MapPage.xaml`\n"
+            "#### קובץ ראשי\n"
+            "```xml\n<ContentPage>\n    <!-- שורה 0: 3 כרטיסי KPI -->\n    <!-- שלב ב': הושמט -->\n</ContentPage>\n```\n\n"
+            "## סעיף אחר\n"
+            "<!-- [COMPLETE-FILE] -->\n"
+            "```csharp\n// ... הושמט\n```\n"
+            "```csharp\n// ... הושמט מותר בבלוק שאחרי COMPLETE-FILE\n```\n",
+            encoding="utf-8",
+        )
+        bad_lint_issues, bad_lint_warnings = vlb_v115.validate_guide_markdown_file(bad_guide)
+        bad_issue_kinds = {i.get("kind") for i in bad_lint_issues}
+        bad_warn_kinds = [w.get("kind") for w in bad_lint_warnings]
+        for req_kind in ("missing-guide-image", "corrupt-guide-image", "unbalanced-highlight-markers"):
+            if req_kind not in bad_issue_kinds:
+                errors.append(f"Validate-Learning-Book.py guide linter did not catch blocking '{req_kind}': {bad_lint_issues}")
+        if "placeholder-in-complete-file" in bad_issue_kinds or bad_warn_kinds.count("placeholder-in-complete-file") != 3:
+            errors.append(f"placeholder-in-complete-file must default to 3 non-blocking warnings (שורה 0, שלב ב', [COMPLETE-FILE] with zero leakage): issues={bad_lint_issues}, warnings={bad_lint_warnings}")
+        if "missing-fence-language" in bad_issue_kinds or bad_warn_kinds.count("missing-fence-language") != 2:
+            errors.append(f"missing-fence-language must default to 2 non-blocking warnings (backtick + tilde): issues={bad_lint_issues}, warnings={bad_lint_warnings}")
+        strict_issues, strict_warnings = vlb_v115.validate_guide_markdown_file(bad_guide, strict_guides=True)
+        if sum(1 for i in strict_issues if i.get("kind") == "missing-fence-language") != 2 or sum(1 for i in strict_issues if i.get("kind") == "placeholder-in-complete-file") != 3 or strict_warnings:
+            errors.append(f"--strict-guides mode did not promote all 5 warnings to issues: issues={strict_issues}, warnings={strict_warnings}")
+
+        # CLI exit-code compatibility check on a legacy v1.14.2 guide (exit 0 default vs exit 1 --strict-guides)
+        if importlib.util.find_spec("playwright") is not None and importlib.util.find_spec("fitz") is not None:
+            cli_dir = v115_dir / "cli_compat"
+            (cli_dir / "Learning/Guides").mkdir(parents=True, exist_ok=True)
+            (cli_dir / "Docs").mkdir(parents=True, exist_ok=True)
+            (cli_dir / "Learning/Guides/01-Legacy.md").write_text(
+                "# מדריך קיים\n\n```\nlegacy fence\n```\n\n#### הקוד המלא\n```xml\n<!-- ... -->\n```\n",
+                encoding="utf-8",
+            )
+            cli_html = cli_dir / "Docs/MAUI-Learning-Book.html"
+            cli_pdf = cli_dir / "Docs/MAUI-Learning-Book.pdf"
+            cli_rep = cli_dir / "Learning/MAUI-Learning-Book.validation.json"
+            cli_html.write_text('<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"></head><body><h1>מדריך</h1><p>תוכן תקין</p></body></html>', encoding="utf-8")
+            import fitz as _fitz
+            _doc = _fitz.open()
+            _pg = _doc.new_page()
+            _pg.insert_text((72, 72), "Sample Book")
+            _doc.save(str(cli_pdf))
+            _doc.close()
+            vlb_cli_py = repo_root / "project-template/Scripts/Validate-Learning-Book.py"
+            res_def = subprocess.run([sys.executable, str(vlb_cli_py), "--html", str(cli_html), "--pdf", str(cli_pdf), "--report", str(cli_rep), "--project-root", str(cli_dir), "--offline"], capture_output=True, text=True)
+            if res_def.returncode != 0:
+                errors.append(f"Validate-Learning-Book.py default mode broke legacy v1.14.2 guide (exit={res_def.returncode}): {res_def.stdout} {res_def.stderr}")
+            res_str = subprocess.run([sys.executable, str(vlb_cli_py), "--html", str(cli_html), "--pdf", str(cli_pdf), "--report", str(cli_rep), "--project-root", str(cli_dir), "--offline", "--strict-guides"], capture_output=True, text=True)
+            if res_str.returncode == 0:
+                errors.append("Validate-Learning-Book.py --strict-guides did not fail with exit code 1 on bare fence + placeholder!")
+
+        if importlib.util.find_spec("pygments") is not None:
+            exp_hl_spec = importlib.util.spec_from_file_location("exp_hl_mod", repo_root / "project-template/Scripts/Export-Docs-Pdfs.py")
+            exp_hl = importlib.util.module_from_spec(exp_hl_spec)
+            exp_hl_spec.loader.exec_module(exp_hl)
+            gen_hl_spec = importlib.util.spec_from_file_location("gen_hl_mod", repo_root / "project-template/Scripts/Generate-Learning-Book-Pdf.py")
+            gen_hl = importlib.util.module_from_spec(gen_hl_spec)
+            gen_hl_spec.loader.exec_module(gen_hl)
+
+            # (a) Multi-line C# comment spanning lines inside [NEW-START]/[NEW-END] -> balanced <span> per highlighted line + exact parity
+            ml_code = "\n// [NEW-START]\n/* שורה 1\n   שורה 2 עם Grid */\npublic int X;\n// [NEW-END]\n\n"
+            exp_ml = exp_hl.highlight_code(ml_code, "csharp", "")
+            gen_ml = gen_hl.highlight_code(ml_code, "csharp", "")
+            if exp_ml != gen_ml:
+                errors.append("Export-Docs-Pdfs.py and Generate-Learning-Book-Pdf.py diverged on multi-line comment highlighting!")
+            if 'class="code-hl-legend"' not in exp_ml or exp_ml.count('class="hl-added"') != 3:
+                errors.append(f"Unexpected highlight count or missing legend for multi-line comment block: {exp_ml}")
+            for hl_chunk in re.findall(r'<span class="hl-added">(.*?)</span>(?=\n|</code>)', exp_ml):
+                if len(re.findall(r"<span\b", hl_chunk)) != len(re.findall(r"</span>", hl_chunk)):
+                    errors.append(f"Unbalanced nested <span> inside .hl-added line: {hl_chunk}")
+
+            # (a2) Hebrew XML & C# comments wrapped in <bdi dir="rtl"> with delimiters kept outside <bdi>
+            xml_heb = "<!-- שלב ב': כאן ייבנה ה-Grid הראשי -->\n<Grid />\n"
+            exp_xml_heb = exp_hl.highlight_code(xml_heb, "xml", "")
+            gen_xml_heb = gen_hl.highlight_code(xml_heb, "xml", "")
+            if exp_xml_heb != gen_xml_heb:
+                errors.append("Export-Docs-Pdfs.py and Generate-Learning-Book-Pdf.py diverged on Hebrew XML comment BiDi wrapping!")
+            if '&lt;!-- <bdi dir="rtl">' not in exp_xml_heb or '</bdi> --&gt;' not in exp_xml_heb:
+                errors.append(f"Hebrew XML comment was not cleanly wrapped in <bdi dir='rtl'> with delimiters outside: {exp_xml_heb}")
+            cs_heb = "// טוען נתונים מ-ITripService\n"
+            exp_cs_heb = exp_hl.highlight_code(cs_heb, "csharp", "")
+            if '// <bdi dir="rtl">טוען נתונים מ-ITripService</bdi>' not in exp_cs_heb:
+                errors.append(f"Hebrew C# comment was not cleanly wrapped in <bdi dir='rtl'>: {exp_cs_heb}")
+
+            # (b) Literal string containing [NEW-START] must NOT be stripped or trigger highlighting
+            lit_code = 'var marker = "[NEW-START]";\n'
+            exp_lit = exp_hl.highlight_code(lit_code, "csharp", "")
+            gen_lit = gen_hl.highlight_code(lit_code, "csharp", "")
+            if exp_lit != gen_lit or "[NEW-START]" not in exp_lit or 'class="hl-added"' in exp_lit:
+                errors.append(f"Literal string '[NEW-START]' was wrongly treated as a highlight marker: {exp_lit}")
+
+            # (c) Unclosed [NEW-START] must NOT silently highlight the rest of the code block
+            unclosed_code = "// [NEW-START]\npublic int A;\npublic int B;\n"
+            exp_unclosed = exp_hl.highlight_code(unclosed_code, "csharp", "")
+            gen_unclosed = gen_hl.highlight_code(unclosed_code, "csharp", "")
+            if exp_unclosed != gen_unclosed or 'class="hl-added"' in exp_unclosed or 'class="code-hl-legend"' in exp_unclosed:
+                errors.append(f"Unclosed [NEW-START] silently highlighted code instead of failing safe: {exp_unclosed}")
+
+            # (d) HTML-escaped language label + short vs long code-block class threshold (<= 12 lines)
+            esc_out = exp_hl.highlight_code("x = 1\n", "<script>", "")
+            if "<SCRIPT>" in esc_out or "&lt;SCRIPT&gt;" not in esc_out:
+                errors.append(f"Language name was not HTML-escaped in .code-lang: {esc_out}")
+            if 'class="code-block code-block-short"' not in esc_out:
+                errors.append(f"Short code block (<=12 lines) missing .code-block-short class: {esc_out}")
+            long_out = exp_hl.highlight_code("\n".join(f"int v{i} = {i};" for i in range(15)), "csharp", "")
+            if "code-block-short" in long_out:
+                errors.append("Long code block (>12 lines) wrongly received .code-block-short class!")
+
+            # (e) Indented code block (code_block rule) renders cleanly without double <pre><code> wrapper
+            if importlib.util.find_spec("markdown_it") is not None:
+                indented_md = "    // [NEW-START]\n    int x = 1;\n    // [NEW-END]\n"
+                book_ind = gen_hl.generate_html_document(indented_md, {"app_name": "SampleApp"}, v115_dir / "Learning", [])
+                if 'class="hl-added"' not in book_ind or "[NEW-START]" in book_ind or re.search(r'<pre><code[^>]*>\s*<div class="code-block"', book_ind):
+                    errors.append("Generate-Learning-Book-Pdf.py did not handle indented code_block cleanly!")
+
+            # (f) URL-encoded image paths with spaces resolve cleanly in BOTH Export-Docs-Pdfs.py and Generate-Learning-Book-Pdf.py
+            spaced_img_html = '<p><img src="../Images/Map%20Page%20Anatomy.png" alt="Spaced" /></p>'
+            exp_emb = exp_hl.embed_images(spaced_img_html, v115_dir / "Learning/Guides", v115_dir / "Learning")
+            gen_missing: list[str] = []
+            gen_emb = gen_hl.embed_images(spaced_img_html, v115_dir / "Learning/Guides", v115_dir / "Learning", gen_missing)
+            if "data:image/png;base64," not in exp_emb:
+                errors.append(f"Export-Docs-Pdfs.py failed to embed URL-encoded spaced image path: {exp_emb}")
+            if "data:image/png;base64," not in gen_emb or gen_missing:
+                errors.append(f"Generate-Learning-Book-Pdf.py failed to embed URL-encoded spaced image path: missing={gen_missing}")
 
     return errors
 

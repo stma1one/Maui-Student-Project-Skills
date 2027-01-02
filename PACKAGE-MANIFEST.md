@@ -1,7 +1,7 @@
 # Package Manifest
 
 Package: MAUI K12 Baton Workflow Skill
-Version: 1.14.2
+Version: 1.15.0
 Status: classroom-ready
 
 > **Single Source of Truth:** The canonical package version lives in [`VERSION`](VERSION). For release notes and teacher upgrade instructions, see [`CHANGELOG.md`](CHANGELOG.md). For Semantic Versioning, breaking-change rules, and the unified lockstep policy for `maui-step-guide-author`, see [`VERSIONING.md`](VERSIONING.md).
@@ -138,7 +138,7 @@ maui-k12-baton-workflow
 Companion Skill (Unified Lockstep Version):
 
 ```text
-maui-step-guide-author (v1.14.2)
+maui-step-guide-author (v1.15.0)
 ```
 
 ## Required Target Project Files (Installed by `Install-Skill`)

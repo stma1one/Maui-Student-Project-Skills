@@ -243,6 +243,102 @@ def detect_project_info(project_root: Path):
         "root": project_root,
     }
 
+_NEW_MARKER_RE = re.compile(r"^\s*(?://|#|<!--)\s*\[NEW-(START|END)\]\s*(?:-->)?\s*$")
+_SPAN_TAG_RE = re.compile(r"(<span\b[^>]*>|</span>)")
+
+
+def _extract_highlight_ranges(code: str) -> tuple[str, set[int], list[str]]:
+    """Strip standalone [NEW-START]/[NEW-END] comment lines and return (clean_code, hl_indices, warnings).
+
+    Only properly closed [NEW-START]...[NEW-END] pairs are highlighted so an unclosed marker
+    never silently turns the rest of the code block yellow. Leading/trailing empty lines are
+    trimmed consistently while preserving exact highlight line indices.
+    """
+    raw_clean: list[str] = []
+    warnings: list[str] = []
+    ranges: list[tuple[int, int]] = []
+    open_start: int | None = None
+
+    for line_no, raw_line in enumerate(code.splitlines(), start=1):
+        m = _NEW_MARKER_RE.match(raw_line)
+        if m:
+            kind = m.group(1)
+            if kind == "START":
+                if open_start is not None:
+                    warnings.append(f"Nested [NEW-START] at code line {line_no}")
+                else:
+                    open_start = len(raw_clean)
+            else:
+                if open_start is None:
+                    warnings.append(f"Unmatched [NEW-END] without [NEW-START] at code line {line_no}")
+                else:
+                    ranges.append((open_start, len(raw_clean)))
+                    open_start = None
+            continue
+        raw_clean.append(raw_line)
+
+    if open_start is not None:
+        warnings.append("Unclosed [NEW-START] without matching [NEW-END]")
+
+    first_non_empty = 0
+    while first_non_empty < len(raw_clean) and not raw_clean[first_non_empty].strip():
+        first_non_empty += 1
+    last_non_empty = len(raw_clean)
+    while last_non_empty > first_non_empty and not raw_clean[last_non_empty - 1].strip():
+        last_non_empty -= 1
+
+    trimmed = raw_clean[first_non_empty:last_non_empty]
+    hl_indices: set[int] = set()
+    for start_idx, end_idx in ranges:
+        for idx in range(max(start_idx, first_non_empty), min(end_idx, last_non_empty)):
+            hl_indices.add(idx - first_non_empty)
+
+    return "\n".join(trimmed), hl_indices, warnings
+
+
+def _split_pygments_lines_balanced(highlighted_html: str) -> list[str]:
+    """Split Pygments nowrap HTML into physical lines without breaking multi-line <span> tokens."""
+    open_tags: list[str] = []
+    balanced_lines: list[str] = []
+    for phys_line in highlighted_html.splitlines():
+        prefix = "".join(open_tags)
+        for tok in _SPAN_TAG_RE.findall(phys_line):
+            if tok == "</span>":
+                if open_tags:
+                    open_tags.pop()
+            else:
+                open_tags.append(tok)
+        suffix = "</span>" * len(open_tags)
+        balanced_lines.append(f"{prefix}{phys_line}{suffix}")
+    return balanced_lines
+
+
+_HEBREW_RE = re.compile(r"[\u0590-\u05FF]")
+_COMMENT_SPAN_RE = re.compile(r'(<span class="(?:c|c1|cm|ch|cs|cpf)">)(.*?)(</span>)')
+_COMMENT_DELIM_RE = re.compile(
+    r"^(\s*(?:(?://|#|/\*|\*|&lt;!--)\s*)?)(.*?)(\s*(?:\*/|--&gt;)\s*|\s*)$"
+)
+_SHORT_CODE_BLOCK_MAX_LINES = 12
+
+
+def _wrap_hebrew_comments_in_line(line: str) -> str:
+    """Wrap Hebrew comment bodies in <bdi dir="rtl"> while keeping comment delimiters outside."""
+    if not _HEBREW_RE.search(line):
+        return line
+
+    def _repl(match: re.Match[str]) -> str:
+        open_tag, body, close_tag = match.group(1), match.group(2), match.group(3)
+        if not _HEBREW_RE.search(body) or "<bdi" in body:
+            return match.group(0)
+        dm = _COMMENT_DELIM_RE.match(body)
+        if dm and dm.group(2).strip():
+            prefix, inner, suffix = dm.group(1), dm.group(2), dm.group(3)
+            return f'{open_tag}{prefix}<bdi dir="rtl">{inner}</bdi>{suffix}{close_tag}'
+        return f'{open_tag}<bdi dir="rtl">{body}</bdi>{close_tag}'
+
+    return _COMMENT_SPAN_RE.sub(_repl, line)
+
+
 def highlight_code(code, name, attrs):
     from pygments import highlight
     from pygments.lexers import get_lexer_by_name, TextLexer
@@ -252,16 +348,34 @@ def highlight_code(code, name, attrs):
     if lang == "mermaid":
         # Never show raw Mermaid code in the PDF; mark for visual PNG rendering while keeping .md untouched
         b64_src = base64.b64encode(code.strip().encode("utf-8")).decode("ascii")
-        return f'<div class="mermaid-render-target" data-mermaid-b64="{b64_src}"></div>'
+        return f'<div class="mermaid-render-target" data-mermaid-b64="{b64_src}"></div>\n'
     if not lang:
         lang = "text"
+    clean_code, hl_indices, marker_warnings = _extract_highlight_ranges(code)
+    for warn in marker_warnings:
+        print(f"[WARN] highlight_code ({lang}): {warn}", file=sys.stderr)
     try:
-        lexer = get_lexer_by_name(lang, stripall=True)
+        lexer = get_lexer_by_name(lang, stripall=False)
     except Exception:
         lexer = TextLexer()
     formatter = HtmlFormatter(nowrap=True, style="friendly")
-    highlighted = highlight(code, lexer, formatter)
-    return f'<div class="code-block" dir="ltr"><div class="code-header"><span class="code-lang">{lang.upper()}</span></div><pre class="highlight"><code>{highlighted}</code></pre></div>'
+    highlighted = highlight(clean_code, lexer, formatter).rstrip("\n")
+    balanced_lines = [
+        _wrap_hebrew_comments_in_line(line)
+        for line in _split_pygments_lines_balanced(highlighted)
+    ]
+    if hl_indices:
+        out_lines = [
+            f'<span class="hl-added">{line or " "}</span>' if idx in hl_indices else line
+            for idx, line in enumerate(balanced_lines)
+        ]
+        highlighted = "\n".join(out_lines)
+    else:
+        highlighted = "\n".join(balanced_lines)
+    legend = '<span class="code-hl-legend">ממורקר = הקוד החדש בשלב זה</span>' if hl_indices else ""
+    safe_lang = html.escape(lang.upper())
+    block_cls = "code-block code-block-short" if len(balanced_lines) <= _SHORT_CODE_BLOCK_MAX_LINES else "code-block"
+    return f'<div class="{block_cls}" dir="ltr"><div class="code-header"><span class="code-lang">{safe_lang}</span>{legend}</div><pre class="highlight"><code>{highlighted}</code></pre></div>\n'
 
 def transform_callouts(html_text: str) -> str:
     """Converts GitHub-style alerts into attractive callout boxes."""
@@ -279,28 +393,35 @@ def transform_callouts(html_text: str) -> str:
 
 def embed_images(html_text: str, base_dir: Path, learning_dir: Path, missing_images: list[str]) -> str:
     """Embeds local images as inline base64 to avoid Chrome file sandbox issues."""
+    from urllib.parse import unquote
+
     def replace_img(match):
         src = match.group(1)
         if src.startswith("http://") or src.startswith("https://") or src.startswith("data:"):
             return match.group(0)
 
-        clean_src = src.replace("../", "").replace("./", "")
+        decoded_src = unquote(html.unescape(src)).split("#", 1)[0].split("?", 1)[0]
+        clean_src = decoded_src.replace("../", "").replace("./", "")
         candidates = [
+            (base_dir / decoded_src).resolve(),
             base_dir / clean_src,
             learning_dir / clean_src,
             learning_dir / "Images" / Path(clean_src).name,
-            base_dir / "Images" / Path(clean_src).name
+            base_dir / "Images" / Path(clean_src).name,
         ]
 
         found_path = None
         for cand in candidates:
-            if cand.exists():
+            if cand.exists() and cand.is_file():
                 found_path = cand
                 break
 
         if found_path:
             ext = found_path.suffix.lower().replace(".", "")
-            if ext == "jpg": ext = "jpeg"
+            if ext == "jpg":
+                ext = "jpeg"
+            elif ext == "svg":
+                ext = "svg+xml"
             try:
                 with open(found_path, "rb") as f:
                     b64 = base64.b64encode(f.read()).decode("utf-8")
@@ -558,7 +679,17 @@ def generate_html_document(combined_md: str, project_info: dict, learning_dir: P
     from markdown_it import MarkdownIt
     from pygments.formatters import HtmlFormatter
 
-    md = MarkdownIt("commonmark", {"html": True, "highlight": highlight_code}).enable("table")
+    md = MarkdownIt("commonmark", {"html": True}).enable("table")
+    md.renderer.rules["fence"] = lambda tokens, idx, _options, _env: highlight_code(
+        tokens[idx].content,
+        (tokens[idx].info or "").strip().split()[0] if tokens[idx].info else "",
+        "",
+    )
+    md.renderer.rules["code_block"] = lambda tokens, idx, _options, _env: highlight_code(
+        tokens[idx].content,
+        "text",
+        "",
+    )
     html_body = md.render(combined_md)
     html_body = render_mermaid_blocks_to_images(html_body, learning_dir)
     html_body = transform_callouts(html_body)
@@ -802,6 +933,7 @@ def generate_html_document(combined_md: str, project_info: dict, learning_dir: P
     /* Inline Code */
     code {{
       font-family: 'Fira Code', Consolas, Monaco, monospace;
+      font-variant-ligatures: none;
       direction: ltr;
       unicode-bidi: isolate;
       font-size: 9pt;
@@ -827,13 +959,21 @@ def generate_html_document(combined_md: str, project_info: dict, learning_dir: P
       page-break-inside: auto;
     }}
 
+    .code-block-short {{
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }}
+
     .code-header {{
       background: #e2e8f0;
       padding: 4px 12px;
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 8px;
       border-bottom: 1px solid #cbd5e1;
+      break-after: avoid;
+      page-break-after: avoid;
     }}
 
     .code-lang {{
@@ -841,6 +981,20 @@ def generate_html_document(combined_md: str, project_info: dict, learning_dir: P
       font-weight: 700;
       color: #475569;
       font-family: 'Fira Code', monospace;
+    }}
+
+    .code-hl-legend {{
+      font-family: 'Assistant', 'Segoe UI', Tahoma, sans-serif;
+      direction: rtl;
+      font-size: 8pt;
+      font-weight: 700;
+      color: #92400e;
+      background: #fef08a;
+      border: 1px solid #f59e0b;
+      border-radius: 4px;
+      padding: 1px 7px;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
     }}
 
     pre.highlight {{
@@ -853,9 +1007,12 @@ def generate_html_document(combined_md: str, project_info: dict, learning_dir: P
       background: #f8fafc !important;
       color: #1e293b;
       font-family: 'Fira Code', Consolas, monospace;
+      font-variant-ligatures: none;
       font-size: 8.5pt; /* Crisp size fitting standard lines */
       line-height: 1.45;
       tab-size: 2;
+      orphans: 3;
+      widows: 3;
     }}
 
     pre.highlight code {{
@@ -870,6 +1027,22 @@ def generate_html_document(combined_md: str, project_info: dict, learning_dir: P
       unicode-bidi: normal;
     }}
 
+    .highlight .c, .highlight .c1, .highlight .cm {{
+      unicode-bidi: isolate;
+    }}
+
+    .hl-added {{
+      display: inline-block;
+      width: calc(100% + 28px);
+      background: #fef9c3;
+      border-left: 3.5px solid #d97706;
+      margin: 0 -14px;
+      padding: 0 14px 0 10.5px;
+      font-weight: 600;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }}
+
     /* Custom <pre> blocks (e.g. diff views with <mark> highlights) — Print-Safe Wrapping */
     pre:not(.highlight) {{
       direction: ltr;
@@ -881,6 +1054,7 @@ def generate_html_document(combined_md: str, project_info: dict, learning_dir: P
       border: 1px solid #cbd5e1;
       border-radius: 8px;
       font-family: 'Fira Code', Consolas, monospace;
+      font-variant-ligatures: none;
       font-size: 8.5pt;
       line-height: 1.45;
       white-space: pre-wrap;

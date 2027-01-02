@@ -6,6 +6,32 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [1.15.0] - 2027-01-02
+
+### Added
+- **5-Stage High-School Chapter Standard (`maui-step-guide-author/SKILL.md`, `references/guide-template.md`, `references/html-mockup-guide.md`, `maui-specialist-guardrails.md`):**
+  - Formalized **Producer-Before-Consumer** layer order (`Models/DTOs -> Services/Engines -> ViewModel -> UI Helpers -> View -> App Wiring`) with a one-sentence justified-exception rule when real dependencies reverse order.
+  - Added complexity-tiered pre-code Hebrew prose analysis (core classes vs. trivial `< ~25`-line DTOs/converters), dedicated atomic class member tables (one row per public member, keeping injected dependencies/constants/meaningful internal state while omitting mechanical backing fields, plus explicit `BaseViewModel` inherited-member notes), and clean 4-space multi-line C# formatting rules.
+  - Standardized **UI Layout Anatomy (`אנטומיית פריסת המסך`)** diagrams as source-agnostic (live `MAUI DevFlow` screenshot preferred, HTML mockup fallback clearly labelled), with cautious `MAUI DevFlow` coordinate guidance (accounting for status-bar inset and display density), Playwright DOM fallback, privacy/empty-state hygiene, and a proportional external label rail (`>= 18%` of frame width).
+  - Defined progressive staged XAML and Code-Behind construction using standalone `[NEW-START]` / `[NEW-END]` comment markers under a pragmatic 3-tier default length budget (`< 40` / `40–80` / `> 80` lines, overridable with a 1-line rationale), with the complete assembled file explicitly positioned as a **post-practice verification reference** in `studentCapabilityMode=true` (optionally tagged with `<!-- [COMPLETE-FILE] -->`).
+- **Deterministic Guide Markdown Linter (`Validate-Learning-Book.py` & companion `validate_learning_book.py`):**
+  - Added `validate_guide_markdown_file()` / `validate_guide_markdown_files()` validating balanced `[NEW-START]`/`[NEW-END]` markers, referenced guide image existence (`missing-guide-image`), image header/magic-byte integrity (`corrupt-guide-image`, supporting paths with spaces, URL-encoding, and optional titles), bare code fences (`missing-fence-language`), and omission placeholders inside complete-file sections (`placeholder-in-complete-file`) with nested heading-level tracking and single-block `<!-- [COMPLETE-FILE] -->` scoping (zero leakage across headings and zero false positives on legitimate comments such as `<!-- שלב הטעינה -->`).
+  - Preserved 100% Minor-release backward compatibility with `v1.14.2` projects: `missing-fence-language` and `placeholder-in-complete-file` emit non-blocking `[WARN]` entries (`exit 0`) by default and are promoted to blocking `issues` (`exit 1`) via `--strict-guides`.
+- **Expanded Evals, Regression & Installed-Project Upgrade Tests (`evals.json`, `golden-eval-responses.json`, `scripts/Run-Evals.py`, `tests/upgrade/test_upgrade.py`):**
+  - Added 6 companion-skill evals (50/50 total), Section 15 regression checks (including CLI subprocess exit-code `0` vs `1` tests on legacy `v1.14.2` guides, nested heading exit, `<!-- [COMPLETE-FILE] -->`, spaced/corrupt image validation, `<bdi dir="rtl">` Hebrew comment wrapping, `.code-block-short`, and dual-engine `embed_images()` parity), and 2 new `test_upgrade.py` checks (`installed-scripts-match-template` and `installed-validator-compat-and-strict`, 13/13 total).
+
+### Fixed
+- **Dual-Engine PDF Highlighting, Hebrew Comment BiDi & Print Readability (`Export-Docs-Pdfs.py` / `Generate-Learning-Book-Pdf.py` & companion scripts):**
+  - Unified both PDF engines on standalone `_NEW_MARKER_RE` matching, closed-pair-only `_extract_highlight_ranges()` (so literal `"[NEW-START]"` strings and unclosed markers fail safe), balanced multi-line Pygments `<span>` line splitting (`_split_pygments_lines_balanced()`), `.code-hl-legend` (`ממורקר = הקוד החדש בשלב זה`), `print-color-adjust: exact`, `.code-block-short` (`<= 12` lines `break-inside: avoid`), `orphans`/`widows`, HTML-escaped `.code-lang`, and clean `fence` + `code_block` renderer overrides (eliminating redundant `<pre><code>` wrappers).
+  - Wrapped Hebrew comment bodies in `<bdi dir="rtl">` while keeping delimiters (`//`, `/*`, `*/`, `<!--`, `-->`) outside `<bdi>`, and disabled code font ligatures (`font-variant-ligatures: none`) so ASCII syntax tokens (`<!--`, `-->`, `==`, `=>`) render literally for high-school students.
+  - Fixed `embed_images()` in both `Export-Docs-Pdfs.py` and `Generate-Learning-Book-Pdf.py` to decode URL-encoded paths (`unquote(html.unescape(src))`), resolve relative paths cleanly, and emit `image/svg+xml` for SVG assets so image filenames containing spaces render reliably in both standalone and unified book PDFs.
+
+### Teacher Upgrade Action
+- Run `Install-Skill.ps1 -Target Project -ProjectPath <path> -Upgrade` (or `Install-Skill.sh Project <path> --upgrade`) to refresh `maui-step-guide-author`, `Export-Docs-Pdfs.py`, `Generate-Learning-Book-Pdf.py`, and `Validate-Learning-Book.py`.
+- **Zero Breaking Changes:** Existing `v1.14.2` guides continue to pass `Validate-Learning-Book.py` with exit code `0` (emitting non-blocking `[WARN]` notices for bare code fences or placeholders in complete-file sections). For newly authored chapters, pass `--strict-guides` to enforce strict guide linting.
+
+---
+
 ## [1.14.2] - 2027-01-01
 
 ### Fixed

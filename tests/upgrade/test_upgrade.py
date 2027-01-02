@@ -341,6 +341,50 @@ def main() -> int:
             f"{len(actual_comp)} files match" if expected_comp == actual_comp else f"diff: expected {len(expected_comp)}, got {len(actual_comp)}",
         )
 
+        # 5d-2. Installed project Scripts/ match template byte-for-byte and Validate-Learning-Book.py runs from installed project
+        installed_script_mismatches: list[str] = []
+        for sname in ("Export-Docs-Pdfs.py", "Generate-Learning-Book-Pdf.py", "Validate-Learning-Book.py"):
+            src_s = repo_copy / "project-template" / "Scripts" / sname
+            dst_s = project_dir / "Scripts" / sname
+            if not dst_s.is_file() or sha256_bytes(src_s) != sha256_bytes(dst_s):
+                installed_script_mismatches.append(sname)
+        record_check(
+            results,
+            "installed-scripts-match-template",
+            len(installed_script_mismatches) == 0,
+            "all 3 PDF/validator scripts match" if not installed_script_mismatches else f"mismatch: {installed_script_mismatches}",
+        )
+
+        legacy_guide = project_dir / "Learning" / "Guides" / "00-Legacy-Check.md"
+        legacy_guide.parent.mkdir(parents=True, exist_ok=True)
+        legacy_guide.write_text(
+            "# מדריך קיים מ-v1.14.2\n\n```\nplain fence\n```\n\n#### הקוד המלא\n```xml\n<!-- ... -->\n```\n",
+            encoding="utf-8",
+        )
+        installed_vlb = project_dir / "Scripts" / "Validate-Learning-Book.py"
+        vlb_check_code = (
+            "import importlib.util, sys; from pathlib import Path; "
+            "spec = importlib.util.spec_from_file_location('ivlb', sys.argv[1]); "
+            "m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m); "
+            "g = Path(sys.argv[2]); "
+            "di, dw = m.validate_guide_markdown_file(g); "
+            "si, sw = m.validate_guide_markdown_file(g, strict_guides=True); "
+            "assert di == [] and len(dw) == 2, (di, dw); "
+            "assert len(si) == 2 and sw == [], (si, sw)"
+        )
+        vlb_proc = subprocess.run(
+            [sys.executable, "-c", vlb_check_code, str(installed_vlb), str(legacy_guide)],
+            cwd=project_dir,
+            capture_output=True,
+            text=True,
+        )
+        record_check(
+            results,
+            "installed-validator-compat-and-strict",
+            vlb_proc.returncode == 0,
+            "legacy guide passes default (warnings only) and fails strict_guides=True" if vlb_proc.returncode == 0 else vlb_proc.stderr.strip(),
+        )
+
     # 5e. Real repository directory was not modified at all
     repo_after = snapshot_directory(repo_root)
     added = sorted(set(repo_after.keys()) - set(repo_before.keys()))
