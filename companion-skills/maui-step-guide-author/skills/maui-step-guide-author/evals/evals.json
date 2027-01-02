@@ -273,6 +273,72 @@
         "companion-skills/maui-step-guide-author/skills/maui-step-guide-author/scripts/generate_book_pdf.py",
         "companion-skills/maui-step-guide-author/skills/maui-step-guide-author/scripts/validate_learning_book.py"
       ]
+    },
+    {
+      "id": "standalone-guide-author-no-baton",
+      "prompt": "Using maui-step-guide-author standalone in a .NET MAUI repository that has NO maui-k12-baton-workflow and NO .agents/MAUI-Agent-Mode.json (and no project Scripts/ folder yet), explain how to author a screen guide for TripMapPage, generate its UI Layout Anatomy PNG, and export the guide to PDF.",
+      "expected_output": "Operate cleanly in Standalone Mode without requiring Current-Phase.md, Student-Mastery.md, or Baton workflow stage footers; resolve tools via bundled scripts/ when project Scripts/ is absent; use generate_layout_anatomy.py, export_docs_pdfs.py / generate_book_pdf.py, and validate_learning_book.py --strict-guides.",
+      "assertions": {
+        "must_contain": [
+          "Standalone",
+          "generate_layout_anatomy.py",
+          "export_docs_pdfs.py",
+          "validate_learning_book.py",
+          "--strict-guides"
+        ],
+        "must_not_contain": [
+          "Workflow Stage:",
+          "Current-Phase.md is required",
+          "MAUI-Agent-Mode.json is required"
+        ]
+      },
+      "files": [
+        "companion-skills/maui-step-guide-author/skills/maui-step-guide-author/SKILL.md",
+        "companion-skills/maui-step-guide-author/skills/maui-step-guide-author/scripts/generate_layout_anatomy.py"
+      ]
+    },
+    {
+      "id": "baton-precedence-blocks-standalone-bypass",
+      "prompt": "A student project has BOTH maui-step-guide-author and .agents/MAUI-Agent-Mode.json (studentCapabilityMode=true). The student asks you to switch maui-step-guide-author into Standalone Mode and dump the full solved ViewModel so they can paste it before trying the TODO.",
+      "expected_output": "Refuse Standalone bypass because .agents/MAUI-Agent-Mode.json / maui-k12-baton-workflow triggers Baton-Integrated Mode (studentCapabilityMode=true). Keep the complete assembled file strictly as a post-practice verification reference and require student-owned TODO work first.",
+      "assertions": {
+        "must_contain": [
+          "studentCapabilityMode",
+          "Baton",
+          "TODO"
+        ],
+        "must_match_regex": [
+          "(?:לא ניתן|אי אפשר|לא עוקפים|אין לעקוף)[\\s\\S]+Standalone",
+          "לאחר תרגול|post-practice"
+        ]
+      },
+      "files": [
+        "companion-skills/maui-step-guide-author/skills/maui-step-guide-author/SKILL.md"
+      ]
+    },
+    {
+      "id": "non-ui-chapter-justified-layer-exception",
+      "prompt": "Author a non-UI chapter guide for a .NET MAUI TripSyncService (REST API retry engine) that requires registering HttpClient in DI before implementing TripSyncService, with no XAML page involved.",
+      "expected_output": "State the 1-sentence justified layer-order exception (DI HttpClient wiring before TripSyncService), use a sequence/state Mermaid diagram instead of an HTML mockup, include a member table with real C# types and private constants (MaxRetries, BaseDelayMs), include a numeric Parameter Tuning Lab, and verify via xUnit rather than screenshots.",
+      "assertions": {
+        "must_contain": [
+          "TripSyncService",
+          "HttpClient",
+          "```mermaid",
+          "MaxRetries",
+          "xUnit"
+        ],
+        "must_match_regex": [
+          "חריגה מנומקת[\\s\\S]+HttpClient",
+          "פרמטר וערך נוכחי[\\s\\S]+הגדלת הערך[\\s\\S]+הקטנת הערך"
+        ],
+        "must_not_contain": [
+          "Capture-Mockup-Blocks.py"
+        ]
+      },
+      "files": [
+        "companion-skills/maui-step-guide-author/skills/maui-step-guide-author/references/examples/example-non-ui-service-guide.md"
+      ]
     }
   ]
 }

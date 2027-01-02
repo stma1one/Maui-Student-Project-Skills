@@ -156,6 +156,40 @@ def run_installer(repo_copy: Path, project_dir: Path, installer_kind: str, upgra
     return subprocess.run(cmd, capture_output=True, text=True, env=env)
 
 
+def run_standalone_companion_installer(
+    repo_copy: Path, project_dir: Path, installer_kind: str, upgrade: bool
+) -> subprocess.CompletedProcess[str]:
+    comp_root = repo_copy / "companion-skills" / "maui-step-guide-author"
+    if installer_kind == "ps1":
+        pwsh = shutil.which("powershell.exe") or shutil.which("pwsh")
+        if not pwsh:
+            raise RuntimeError("Neither powershell.exe nor pwsh was found on PATH.")
+        cmd = [
+            pwsh,
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            str(comp_root / "Install-Skill.ps1"),
+            "-Target",
+            "Project",
+            "-ProjectPath",
+            str(project_dir),
+        ]
+        if upgrade:
+            cmd.append("-Upgrade")
+    elif installer_kind == "sh":
+        bash = shutil.which("bash")
+        if not bash:
+            raise RuntimeError("bash was not found on PATH.")
+        cmd = [bash, str(comp_root / "Install-Skill.sh"), "Project", str(project_dir)]
+        if upgrade:
+            cmd.append("--upgrade")
+    else:
+        raise ValueError(f"Unsupported installer kind: {installer_kind}")
+    return subprocess.run(cmd, capture_output=True, text=True)
+
+
 def record_check(results: list[tuple[str, bool, str]], name: str, passed: bool, detail: str = "") -> None:
     results.append((name, passed, detail))
     status = "PASS" if passed else "FAIL"
@@ -343,7 +377,12 @@ def main() -> int:
 
         # 5d-2. Installed project Scripts/ match template byte-for-byte and Validate-Learning-Book.py runs from installed project
         installed_script_mismatches: list[str] = []
-        for sname in ("Export-Docs-Pdfs.py", "Generate-Learning-Book-Pdf.py", "Validate-Learning-Book.py"):
+        for sname in (
+            "Export-Docs-Pdfs.py",
+            "Generate-Layout-Anatomy.py",
+            "Generate-Learning-Book-Pdf.py",
+            "Validate-Learning-Book.py",
+        ):
             src_s = repo_copy / "project-template" / "Scripts" / sname
             dst_s = project_dir / "Scripts" / sname
             if not dst_s.is_file() or sha256_bytes(src_s) != sha256_bytes(dst_s):
@@ -352,7 +391,7 @@ def main() -> int:
             results,
             "installed-scripts-match-template",
             len(installed_script_mismatches) == 0,
-            "all 3 PDF/validator scripts match" if not installed_script_mismatches else f"mismatch: {installed_script_mismatches}",
+            "all 4 PDF/anatomy/validator scripts match" if not installed_script_mismatches else f"mismatch: {installed_script_mismatches}",
         )
 
         legacy_guide = project_dir / "Learning" / "Guides" / "00-Legacy-Check.md"
@@ -383,6 +422,46 @@ def main() -> int:
             "installed-validator-compat-and-strict",
             vlb_proc.returncode == 0,
             "legacy guide passes default (warnings only) and fails strict_guides=True" if vlb_proc.returncode == 0 else vlb_proc.stderr.strip(),
+        )
+
+        # 5d-3. Standalone companion installer (maui-step-guide-author) works without maui-k12-baton-workflow
+        standalone_dir = tmp_path / "standalone_maui_app"
+        create_fake_maui_project(standalone_dir)
+        st_fresh = run_standalone_companion_installer(repo_copy, standalone_dir, installer_kind, upgrade=False)
+        record_check(
+            results,
+            "standalone-companion-fresh-install",
+            st_fresh.returncode == 0,
+            "installed cleanly without baton" if st_fresh.returncode == 0 else st_fresh.stderr.strip(),
+        )
+        st_baton_absent = not (standalone_dir / ".agents" / "skills" / "maui-k12-baton-workflow").exists()
+        st_skill_ok = collect_skill_hashes(standalone_dir / ".agents" / "skills" / "maui-step-guide-author", exclude_evals=False) == expected_comp
+        st_script_mismatches: list[str] = []
+        for sname in (
+            "Export-Docs-Pdfs.py",
+            "Generate-Layout-Anatomy.py",
+            "Generate-Learning-Book-Pdf.py",
+            "Validate-Learning-Book.py",
+        ):
+            src_s = repo_copy / "project-template" / "Scripts" / sname
+            dst_s = standalone_dir / "Scripts" / sname
+            if not dst_s.is_file() or sha256_bytes(src_s) != sha256_bytes(dst_s):
+                st_script_mismatches.append(sname)
+        record_check(
+            results,
+            "standalone-companion-scripts-and-isolation",
+            st_baton_absent and st_skill_ok and not st_script_mismatches,
+            "all 4 scripts match & baton absent" if (st_baton_absent and st_skill_ok and not st_script_mismatches) else f"baton_absent={st_baton_absent}, skill_ok={st_skill_ok}, mismatches={st_script_mismatches}",
+        )
+        st_user_guide = standalone_dir / "Learning" / "Guides" / "Custom-Student-Guide.md"
+        st_user_guide.write_text("# STUDENT_STANDALONE_MARKER\n", encoding="utf-8")
+        st_upgrade = run_standalone_companion_installer(repo_copy, standalone_dir, installer_kind, upgrade=True)
+        st_preserved = st_upgrade.returncode == 0 and "STUDENT_STANDALONE_MARKER" in st_user_guide.read_text(encoding="utf-8")
+        record_check(
+            results,
+            "standalone-companion-upgrade-preserves-guides",
+            st_preserved,
+            "student guide preserved on standalone --upgrade" if st_preserved else f"rc={st_upgrade.returncode}, stderr={st_upgrade.stderr.strip()}",
         )
 
     # 5e. Real repository directory was not modified at all

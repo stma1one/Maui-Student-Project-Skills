@@ -217,3 +217,24 @@ Before presenting staged XAML code for a screen, create a **UI Layout Anatomy (`
    - **Route B (HTML mockup):** Measure exact section bounds via Playwright DOM `getBoundingClientRect()` relative to `[data-guide-overview]`.
    - Place row/zone badges (`Row 0`, `Row 1`, `Row 2 (*)`) in a dedicated **external tag rail** beside the device frame scaled proportionally to the frame width (`>= 18%` of device frame width, e.g., `>= 74px` at a standard 390–420px mobile preview width), rather than stamping badges on top of buttons or cards.
    - Visually inspect the rendered `Learning/Images/<ScreenName>-Layout-Anatomy.png` with `read_file` before embedding to confirm zero clipped tags and zero overlap.
+
+### Automated Generation (`Scripts/Generate-Layout-Anatomy.py` / `scripts/generate_layout_anatomy.py`)
+
+Use the bundled generator instead of hand-drawing SVG/HTML overlays for every screen:
+
+```bash
+# Route A (Live MAUI DevFlow / Android screenshot + DevFlow visual-tree zones JSON)
+python Scripts/Generate-Layout-Anatomy.py \
+  --screen MapPage \
+  --image Learning/Images/MapPage-live.png \
+  --zones Learning/Mockups/MapPage-zones.json \
+  --density 2.75 --status-bar-px 72 --source live
+
+# Route B (HTML mockup — auto-measures [data-guide-block] via Playwright DOM)
+python Scripts/Generate-Layout-Anatomy.py \
+  --screen MapPage \
+  --mockup Learning/Mockups/MapPage.html \
+  --source mockup
+```
+
+Each entry in `--zones` accepts `{"label": "Row 0 — כותרת", "control": "Grid / Label", "y": 0, "height": 56}` (either pixel/DIP `y`/`height` with optional `--density` and `--status-bar-px`, or normalized `top_pct`/`height_pct` percentages `0..100`). The tool renders `Learning/Images/<ScreenName>-Layout-Anatomy.png` with a clear source badge (`צילום חי — MAUI DevFlow` vs `מודל לימודי — HTML`) and an automatic collision-free external label rail.

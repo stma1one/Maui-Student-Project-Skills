@@ -37,3 +37,5 @@ jobs:
           files: |
             dist/maui-k12-baton-workflow-${{ github.ref_name }}.zip
             dist/maui-k12-baton-workflow-${{ github.ref_name }}.zip.sha256
+            dist/maui-step-guide-author-${{ github.ref_name }}.zip
+            dist/maui-step-guide-author-${{ github.ref_name }}.zip.sha256

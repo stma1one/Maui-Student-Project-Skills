@@ -6,6 +6,34 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [1.16.0] - 2027-01-02
+
+### Added
+- **Automated `UI Layout Anatomy` Diagram Generator (`Generate-Layout-Anatomy.py` / `.ps1` / `.sh` & companion `generate_layout_anatomy.py`):**
+  - Supports **Route A** (live `MAUI DevFlow` / Android screenshots + `--zones <json>` with `--density` DIP-to-pixel scaling and `--status-bar-px` top-inset normalization) and **Route B** (HTML mockups via Playwright DOM `getBoundingClientRect()` auto-measurement on `[data-guide-overview]` / `[data-guide-block]`).
+  - Renders 2x retina `Learning/Images/<ScreenName>-Layout-Anatomy.png` diagrams with explicit source badges (`צילום ריצה חי — MAUI DevFlow` vs `מודל לימודי — HTML (אינו צילום אמולטור)`), a proportional external RTL label rail (`> 18%` of frame width), an automatic vertical collision solver, and orthogonal SVG connector lines (zero new Python dependencies beyond Playwright).
+- **Standalone Companion Release ZIP (`Build-Release-Zip.py` & `.github/workflows/release.yml`):**
+  - Publishes a standalone `maui-step-guide-author-v1.16.0.zip` (+ `.sha256`) alongside `maui-k12-baton-workflow-v1.16.0.zip` (+ `.sha256`) in unified lockstep so teachers and developers can install `maui-step-guide-author` independently on any `.NET MAUI` project.
+- **Lazy-Loaded Golden Reference Chapters (`references/examples/example-ui-screen-guide.md` & `example-non-ui-service-guide.md`):**
+  - Added a complete UI screen chapter and a complete non-UI Service/API chapter (demonstrating a 1-sentence justified layer-order exception, Mermaid sequence diagram, and `xUnit` verification), continuously linted under `Validate-Learning-Book.py --strict-guides` in `Run-Evals.py` (Section 16) to guarantee zero doc-rot.
+- **Expanded Evals & Standalone CI Smoke Coverage (`evals.json`, `golden-eval-responses.json`, `scripts/Run-Evals.py`, `tests/upgrade/test_upgrade.py`):**
+  - Added 3 evals (53/53 total: `standalone-guide-author-no-baton`, `baton-precedence-blocks-standalone-bypass`, `non-ui-chapter-justified-layer-exception`), Section 14 standalone ZIP verification, Section 16 strict example + `Generate-Layout-Anatomy.py` tests, and 3 cross-platform (`ubuntu-latest` + `windows-latest`) standalone companion install/upgrade smoke checks in `test_upgrade.py` (16/16 total).
+
+### Changed
+- **Standalone-First Architecture & Unidirectional Single Source of Truth (`maui-step-guide-author/SKILL.md`, `maui-specialist-guardrails.md`, `companion-skills/maui-step-guide-author/README.md`):**
+  - Refactored `maui-step-guide-author` to be **100% self-contained** with explicit **Standalone Mode** vs **Baton-Integrated Mode** (fail-safe precedence: Baton mode automatically stays active whenever `maui-k12-baton-workflow` or `.agents/MAUI-Agent-Mode.json` is present) and automatic script path resolution (`Scripts/` in project or bundled `scripts/` inside the skill).
+  - Consolidated full operational chapter rules inside `maui-step-guide-author/references/` while keeping a crisp ironclad summary in `SKILL.md` and streamlining `maui-specialist-guardrails.md` to a unidirectional delegation pointer.
+
+### Fixed
+- **Standalone Companion Installer Completeness & Non-Destructive Upgrade (`companion-skills/maui-step-guide-author/Install-Skill.{ps1,sh}` & `scripts/Install-Skill.{ps1,sh}`):**
+  - Added the previously omitted `Export-Docs-Pdfs.py` (`export_docs_pdfs.py`) and new `Generate-Layout-Anatomy.py` (`generate_layout_anatomy.py`) to the standalone companion installer, and added `-Upgrade` / `--upgrade` non-destructive script refresh support preserving student `Learning/*.md` files.
+
+### Teacher Upgrade Action
+- **Full Baton Projects:** Run `Install-Skill.ps1 -Target Project -ProjectPath <path> -Upgrade` (or `Install-Skill.sh Project <path> --upgrade`) to refresh `maui-step-guide-author` and install `Generate-Layout-Anatomy.{py,ps1,sh}`.
+- **Standalone Guide-Author Projects:** Download `maui-step-guide-author-v1.16.0.zip` and run `Install-Skill.ps1 -Target Project -ProjectPath <path> -Upgrade` (or `./Install-Skill.sh Project <path> --upgrade`). Zero breaking changes.
+
+---
+
 ## [1.15.0] - 2027-01-02
 
 ### Added

@@ -1,7 +1,7 @@
 # Package Manifest
 
 Package: MAUI K12 Baton Workflow Skill
-Version: 1.15.0
+Version: 1.16.0
 Status: classroom-ready
 
 > **Single Source of Truth:** The canonical package version lives in [`VERSION`](VERSION). For release notes and teacher upgrade instructions, see [`CHANGELOG.md`](CHANGELOG.md). For Semantic Versioning, breaking-change rules, and the unified lockstep policy for `maui-step-guide-author`, see [`VERSIONING.md`](VERSIONING.md).
@@ -10,7 +10,7 @@ Status: classroom-ready
 
 Reusable agent workflow for .NET MAUI high-school student projects. It prevents coding agents from overwhelming students by splitting feature work into planning, confirmation, concept teaching, ownership negotiation, execution, code learning review, and verification stages, with optional live MAUI DevFlow runtime verification (when installed and supported on the active target platform), Ministry of Education 5-unit (883589) compliance tracking, and source-grounded Hebrew learning books and validated PDF compilation (`Docs/MAUI-Learning-Book.pdf`).
 
-## Complete Package File Inventory (112 Files)
+## Complete Package File Inventory (118 Files)
 
 ```text
 .gitattributes
@@ -38,6 +38,8 @@ companion-skills/maui-step-guide-author/scripts/Install-Skill.sh
 companion-skills/maui-step-guide-author/skills/maui-step-guide-author/SKILL.md
 companion-skills/maui-step-guide-author/skills/maui-step-guide-author/evals/evals.json
 companion-skills/maui-step-guide-author/skills/maui-step-guide-author/references/bagrut-portfolio-structure.md
+companion-skills/maui-step-guide-author/skills/maui-step-guide-author/references/examples/example-non-ui-service-guide.md
+companion-skills/maui-step-guide-author/skills/maui-step-guide-author/references/examples/example-ui-screen-guide.md
 companion-skills/maui-step-guide-author/skills/maui-step-guide-author/references/examples/ref-01-erd-crowsfoot.png
 companion-skills/maui-step-guide-author/skills/maui-step-guide-author/references/examples/ref-02-states-and-anatomy.png
 companion-skills/maui-step-guide-author/skills/maui-step-guide-author/references/examples/ref-03-behavior-and-tuning.png
@@ -53,6 +55,7 @@ companion-skills/maui-step-guide-author/skills/maui-step-guide-author/scripts/en
 companion-skills/maui-step-guide-author/skills/maui-step-guide-author/scripts/export_docs_pdfs.py
 companion-skills/maui-step-guide-author/skills/maui-step-guide-author/scripts/generate_architecture_diagrams.py
 companion-skills/maui-step-guide-author/skills/maui-step-guide-author/scripts/generate_book_pdf.py
+companion-skills/maui-step-guide-author/skills/maui-step-guide-author/scripts/generate_layout_anatomy.py
 companion-skills/maui-step-guide-author/skills/maui-step-guide-author/scripts/requirements-learning-book.txt
 companion-skills/maui-step-guide-author/skills/maui-step-guide-author/scripts/validate_bagrut_compliance.py
 companion-skills/maui-step-guide-author/skills/maui-step-guide-author/scripts/validate_learning_book.py
@@ -82,6 +85,9 @@ project-template/Scripts/Export-Docs-Pdfs.sh
 project-template/Scripts/Generate-Architecture-Diagrams.ps1
 project-template/Scripts/Generate-Architecture-Diagrams.py
 project-template/Scripts/Generate-Architecture-Diagrams.sh
+project-template/Scripts/Generate-Layout-Anatomy.ps1
+project-template/Scripts/Generate-Layout-Anatomy.py
+project-template/Scripts/Generate-Layout-Anatomy.sh
 project-template/Scripts/Generate-Learning-Book-Pdf.ps1
 project-template/Scripts/Generate-Learning-Book-Pdf.py
 project-template/Scripts/Generate-Learning-Book-Pdf.sh
@@ -138,7 +144,7 @@ maui-k12-baton-workflow
 Companion Skill (Unified Lockstep Version):
 
 ```text
-maui-step-guide-author (v1.15.0)
+maui-step-guide-author (v1.16.0)
 ```
 
 ## Required Target Project Files (Installed by `Install-Skill`)

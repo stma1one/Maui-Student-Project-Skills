@@ -1,24 +1,24 @@
 ---
 name: maui-step-guide-author
-description: Create or extend source-grounded .NET MAUI learning books, screen guides, HTML visual mockups, and validated HTML/PDF learning artifacts. Trigger during PLANNING_COACH when planning a learning book/roadmap, or during CODE_LEARNING_REVIEWER when authoring chapter guides (`Learning/Guides/<ScreenName>-Guide.md`) and compiling the Hebrew PDF learning book.
+description: Create or extend source-grounded .NET MAUI learning books, screen guides, UI Layout Anatomy diagrams, HTML visual mockups, and validated HTML/PDF learning artifacts. Works standalone on any .NET MAUI project whenever authoring or exporting Hebrew learning guides/PDFs, and integrates with maui-k12-baton-workflow during PLANNING_COACH (roadmap/book planning) and CODE_LEARNING_REVIEWER (chapter authoring and PDF book compilation).
 ---
 # MAUI Step Guide Author
 
 ## Purpose
 
-Turn a real .NET MAUI project into a learning journey the student can follow, change, and explain. The durable source is Markdown; HTML mockups and the compiled HTML/PDF book are derived artifacts.
+Turn a real .NET MAUI project into a learning journey the learner can follow, change, and explain. The durable source is Markdown; HTML mockups, `UI Layout Anatomy` PNGs, and compiled HTML/PDF books are derived artifacts.
 
 Teach the project that exists. Do not invent packages, services, data models, namespace names, or visual behavior merely to make a guide look complete.
 
 Always write learning-book explanations and guides in **Hebrew** while preserving **English** code identifiers (C#, XAML, .NET types, properties, methods, and file paths).
 
-## Relationship to the Baton Workflow
+## Execution Modes: Standalone vs. Baton-Integrated (Fail-Safe Precedence)
 
-This skill complements `maui-k12-baton-workflow`; it never bypasses its planning, concept, ownership, or test-coverage gates.
+This skill is **100% self-contained** (all authoring rules, references, examples, and scripts live inside `maui-step-guide-author`) and supports two execution modes:
 
-- For a new learning book or an existing-project roadmap, use this skill during planning to map the journey before code is written.
-- For an implemented screen or feature, use it during `CODE_LEARNING_REVIEWER` to create the factual chapter and artifacts.
-- If the baton workflow is active, end at its current waiting stage. Do not turn a guide request into permission to dump a whole implementation.
+- **Baton-Integrated Mode (Fail-Safe Default When Baton Is Present):** Active whenever `maui-k12-baton-workflow` is installed **or** `.agents/MAUI-Agent-Mode.json` exists in the project. Never bypass planning, concept, ownership, or test-coverage gates; default to `studentCapabilityMode=true` if mode metadata is unreadable; end at the active waiting stage; treat complete assembled files strictly as post-practice verification references (never replacing student-owned TODOs).
+- **Standalone Mode (Only When No Baton Workflow Exists):** Active **only** when neither `maui-k12-baton-workflow` nor `.agents/MAUI-Agent-Mode.json` is present. Author roadmaps, guides, diagrams, and validated PDFs directly without requiring `Current-Phase.md` or `Student-Mastery.md`.
+- **Script Path Resolution:** When running Python tools, prefer `<ProjectRoot>/Scripts/<ToolName>.py` if installed in the target project; otherwise invoke the bundled `<SkillDir>/scripts/<tool_name>.py` directly with `--project-root <ProjectRoot>`.
 
 ## Choose the Guide Mode
 
@@ -26,40 +26,31 @@ Begin by identifying one mode with the user:
 
 1. **New-project build-along**: create a sequence from an empty solution to the agreed outcome.
 2. **Existing-project learning book**: inspect the current code, agree on the end goal, and choose the smallest useful milestones from the current state to that goal.
-3. **UI replication**: deconstruct an existing or supplied design into visual and MVVM blocks while clearly labelling the HTML mockup as a visual model, not an emulator capture.
+3. **UI replication**: deconstruct an existing or supplied design into visual and MVVM blocks while clearly labelling HTML mockups as visual models, not emulator captures.
 
-For an existing project, first record facts: solution/projects, relevant screens, ViewModels, models, services, navigation, resources, dependencies, tests, and current learning artifacts. Then propose a short roadmap that states each milestone's outcome, prerequisites, files, crucial concept, and verification. Ask the user to choose or correct the order before authoring chapters.
+For an existing project, first record facts: solution/projects, relevant screens, ViewModels, models, services, navigation, resources, dependencies, tests, and current learning artifacts. Then propose a short roadmap stating each milestone's outcome, prerequisites, files, crucial concept, and verification. Ask the user to choose or correct the order before authoring chapters.
 
-## Chapter Contract
+## Chapter Contract (Single Source of Truth in `references/`)
 
-Read `references/guide-template.md` whenever authoring a screen chapter, and read `references/bagrut-portfolio-structure.md` when structuring or reviewing the full 8-chapter Ministry of Education Project Portfolio (תיק פרויקט — 883589). Follow the **5-stage high-school chapter standard** (full operational rules and skeleton live in `references/guide-template.md`):
-1. **Producer-Before-Consumer Layer Order (Strong Default + Justified Exception):** Present layers in dependency order so students never meet an undefined symbol before it is introduced: **Models / DTOs -> Services / Engines -> ViewModel -> UI Helpers (`Converters`, `Behaviors`, `Triggers`, `IDrawable`) -> View (`XAML` -> `Code-Behind`) -> App Wiring (`DI`, `AppShell`, `Manifest`)**. When a real dependency reverses this (e.g., a ViewModel instantiating an `IDrawable`, a Behavior tightly coupled to a View, or DI wiring required before an early runnable checkpoint), state the exception in one sentence rather than forcing an unnatural order.
-2. **Pre-Code Prose Analysis & Visual Diagram First (Tiered by Complexity):** Before **core classes** (`ViewModel`, `Service`, `Engine`, screen, or complex helper), write a concise Hebrew prose breakdown (**2–3 sentences** on *what it does and why*, plus **3–5 bullets** on *how it works*); for **small/trivial DTOs or short converters (< ~25 lines)**, write **1–2 concise sentences** instead of padding. Inline comments inside code are welcome when helpful, but never replace pre-code prose analysis. Present an annotated visual diagram *before* code: for UI screens, show a source-agnostic **UI Layout Anatomy (`אנטומיית פריסת המסך`)** grounded in a live `MAUI DevFlow` screenshot (`*-live.png`/`*-android.png`) or an HTML mockup — never informal terms such as "צילום רנטגן"; for non-UI / logic / engine / API chapters, show a state diagram, forces/coordinates diagram, MVVM loop, sequence flow, or JSON-to-model mapping diagram.
-3. **Staged Code Construction with `[NEW-START]`/`[NEW-END]` Highlighting + `"שיקול עיצובי"` Callouts (3-Tier Pragmatic Default Budget):** Break XAML (across any core control: `CollectionView`, `Map`, `CameraView`, `GraphicsView` + `GestureRecognizers`, validated forms, etc.) and Code-Behind (`DI Constructor` -> `OnAppearing` / lifecycle) into progressive stages. Each stage opens with **"מטרת השלב ודגשים"**, marks omitted context with comments, wraps new lines in standalone `[NEW-START]`/`[NEW-END]` comment markers, and pairs key decisions with design-decision callouts. **Pragmatic default length budget** (guiding heuristic, not a rigid law — override with a 1-line rationale when a short file is conceptually dense or a long file is purely repetitive): `< 40` lines — teach directly or in at most 2 concise stages without pointless whole-file duplication; `40–80` lines — 2–3 focused stages plus one complete assembled file at the end; `> 80` lines (or 3+ stages) — intermediate stages show focused deltas with minimal context while the complete file appears once at the end. Every fenced code block MUST include an explicit language tag (`csharp`, `xml`, `xaml`, `json`, `bash`, `powershell`, `mermaid`, `text`, etc.) — never bare ` ``` ` or `~~~` fences. Retain `<mark>` inside `<pre>` only as a secondary tool for inline sub-line edits (e.g., changing one attribute on a long XAML tag) or legacy guides.
-4. **Parameter Tuning Lab (`"מעבדת ניסויים"`):** Include a concise 3-column tuning table wherever tunable constants or UI/style options exist (numeric constants: `פרמטר וערך נוכחי` | `הגדלת הערך` | `הקטנת הערך`; discrete UI/enum/color values: `פרמטר` | `ערך נוכחי` | `שינוי והשפעה על המסך`).
-5. **Complete Assembled File + Explicit Wiring + Independent Student Checkpoint:** After staged construction of a core file, present the **complete assembled file** with zero omission placeholders (`/* ... */`, `// ... הושמט`, `<!-- ... -->`, `<!-- שלב א'... -->`, or `<!-- שורה 0: ... -->`; optionally tagged with `<!-- [COMPLETE-FILE] -->`), followed by explicit DI/Shell/Manifest/NuGet wiring, verification evidence, and an independent student checkpoint. In `studentCapabilityMode=true`, treat the complete assembled file strictly as a **post-practice verification reference** (never as copy-paste scaffolding that replaces student-owned TODOs), clearly distinguishing guided walkthrough blocks from independent prediction/completion/transfer checkpoints.
+**Mandatory Reference Reads:** Read `references/guide-template.md` (canonical Single Source of Truth for chapter structure, prose tiers, member tables, C# formatting, `[NEW-START]`/`[NEW-END]` highlighting, length budget, and complete-file rules) before authoring any chapter. Read `references/html-mockup-guide.md` for visual mockups and `UI Layout Anatomy`, and `references/bagrut-portfolio-structure.md` for the 8-chapter Ministry of Education Project Portfolio (תיק פרויקט — 883589). Optional lazy-loaded golden examples live at `references/examples/example-ui-screen-guide.md` (UI screen) and `references/examples/example-non-ui-service-guide.md` (non-UI service/API with justified layer-order exception).
 
-**Class Member Tables & C# Formatting:** Place a dedicated member table above every **core class** using **actual C# types** (`int`, `double`, `string`, `bool`, `ICommand`, `Task`, etc.) — never generic `"Property"` / `"Field"` / `"Method"` labels (optional for trivial < ~25-line DTOs/converters). Give **every public property, command, and method its own dedicated row** (never group multiple members onto one row). Omit **only** mechanical private backing fields of public properties already listed in the table (`_winsOnly`, `_count`); **keep** injected dependencies, Code-Behind ViewModel fields, tunable constants, and meaningful internal state (`_databaseService`, `_viewModel`, `_timer`, `_cts`, `private const`). When XAML binds to inherited `BaseViewModel` members (`Title`, `IsLoading`, `ErrorMessage`), list them either in a short bullet note directly below the table or as individual rows — never grouped into one table row. Format C# properties containing setter logic (`OnPropertyChanged()`), multi-statement lambdas, and `foreach`/`catch`/`finally` blocks with clean 4-space multi-line indentation; standard single-line auto-properties (`public string Name { get; set; }`) and simple one-line expression-bodied getters (`public bool HasItems => Items.Count > 0;`) remain allowed.
+**Ironclad Summary (Full Operational Spec in `references/guide-template.md`):**
+1. **Producer-Before-Consumer Layer Order:** `Models/DTOs -> Services/Engines -> ViewModel -> UI Helpers (Converters/Behaviors/IDrawable) -> View (XAML -> Code-Behind) -> App Wiring` (state a 1-sentence rationale if a real dependency reverses order).
+2. **Pre-Code Prose & Visual Diagram First:** Explain *what* + *how* in Hebrew prose before core classes (1–2 sentences for trivial `< ~25`-line DTOs/converters). Present a diagram *before* code: source-agnostic **UI Layout Anatomy (`אנטומיית פריסת המסך`)** for UI screens (never "צילום רנטגן"), or state/sequence/MVVM/JSON diagram for non-UI chapters.
+3. **Staged Construction + `[NEW-START]`/`[NEW-END]` + `"שיקול עיצובי"`:** Break XAML and Code-Behind into progressive stages using the pragmatic `< 40 / 40–80 / > 80`-line default budget (1-line justified override allowed), open each stage with **"מטרת השלב ודגשים"**, tag every fenced code block with an explicit language (`csharp`, `xml`, `xaml`, `json`, `text`, etc.), and reserve `<mark>` inside `<pre>` for inline sub-line edits or legacy guides.
+4. **Atomic Class Member Tables & Multi-Line C#:** Place a dedicated member table with **actual C# types** above every core class (one row per public member; omit only mechanical backing fields; keep injected dependencies/constants/meaningful state; note inherited `BaseViewModel` members bound in XAML). Use clean 4-space multi-line indentation for setter logic (`OnPropertyChanged()`), multi-statement lambdas, `foreach`, and `catch`/`finally`.
+5. **Tuning Lab, Complete Assembled File & Independent Checkpoint:** Include a 3-column `"מעבדת ניסויים"` table where tunable values exist, followed by the complete assembled file with zero omission placeholders (optionally tagged `<!-- [COMPLETE-FILE] -->`, strictly a post-practice verification reference when `studentCapabilityMode=true`), explicit DI/Shell/Manifest/NuGet wiring, verification evidence, and an independent student checkpoint.
 
-Keep each chapter source-grounded and give every material code or UI block this compact contract:
-
-1. **Goal and visible result**: what changes for the user or learner.
-2. **Where it belongs**: exact file/layer and why that layer owns it.
-3. **Small block**: focused new or changed code with omitted context marked cleanly.
-4. **Why it works**: explain data flow, layout choice, state, command, or service boundary in student language (Hebrew with English identifiers).
-5. **Evidence**: a snapshot, build/test command, expected behavior, or a narrow manual check.
-6. **Student checkpoint**: one applied prediction, explanation, or small follow-up task appropriate to the current baton stage.
-
-Use analytical tables only when they reduce cognitive load. Do not force a fixed number of blocks or tables onto every chapter.
+Keep each material block source-grounded (`Goal & visible result`, `Where it belongs`, `Small focused block`, `Why it works`, `Evidence`, `Student checkpoint`).
 
 ## Block Strategy
 
-Map the **UI Layout Anatomy** visually from the outside in (page shell -> layout backbone -> content sections -> core controls) so students understand the visible target first, then teach code implementation bottom-up in **Producer-Before-Consumer** dependency order:
+Map the **UI Layout Anatomy** visually from the outside in (page shell -> layout backbone -> content sections -> core controls) so the learner sees the target first, then teach code bottom-up in **Producer-Before-Consumer** order:
 
 - Visual blocks: page shell & `Resources`, layout backbone, content sections, data templates / core controls, input/actions, loading/error feedback.
 - Logic blocks: state properties, injected dependencies, commands, `CanExecute` refresh, async/error flow, service calls, and UI helpers (`Converters`, `IDrawable`).
 
-Explain why a `Grid`, stack layout, `CollectionView`, `Border`, resource, binding mode, or command is appropriate for this screen. Respect the MAUI workflow guardrails: compiled bindings when known, `CanExecute` for meaningful command conditions, `IsLoading` with `ActivityIndicator`, and explicit student-readable property setters when required.
+Explain why each layout, control, resource, binding mode, or command fits this screen. Respect MAUI best practices: compiled bindings when known, `CanExecute` for meaningful conditions, `IsLoading` with `ActivityIndicator`, and explicit student-readable property setters when required.
 
 ## Visual Mockups and Snapshots
 
@@ -90,7 +81,8 @@ Read the relevant bundled scripts only when generating artifacts:
 
 - `scripts/generate_book_pdf.py` compiles the Markdown book and guides.
 - `scripts/export_docs_pdfs.py` (`Scripts/Export-Docs-Pdfs.ps1/.sh/.py`) exports individual `Learning/Guides/*.md` chapters into `<MauiProjectDir>/Docs/Guides/*.{pdf,html}` and standalone `Learning/Diagrams/*.html` diagrams into `<MauiProjectDir>/Docs/Diagrams/*.{pdf,html}` (alongside `Views/` and `ViewModels/`) with clickable relative `LINK_URI` links. `Learning/` at the solution root remains unchanged.
-- `scripts/validate_learning_book.py` validates the generated HTML and PDF.
+- `scripts/generate_layout_anatomy.py` (`Scripts/Generate-Layout-Anatomy.ps1/.sh/.py`) generates annotated `Learning/Images/<ScreenName>-Layout-Anatomy.png` diagrams automatically from either a live `MAUI DevFlow` screenshot + zones JSON (Route A, with DPI density & status-bar offset normalization) or an HTML mockup via Playwright DOM measurement (Route B), using a collision-free external label rail.
+- `scripts/validate_learning_book.py` validates the generated HTML, PDF, and `Learning/Guides/*.md` (supports `--strict-guides` to promote legacy compatibility warnings to blocking errors).
 - `scripts/generate_architecture_diagrams.py` scans the project's C#/XAML files to generate `Learning/Diagrams/Screen-Flow.mmd`, `Learning/Diagrams/Architecture-UML.mmd`, `Learning/Diagrams/Architecture-ERD.mmd` (when SQLite/entity models exist), `Learning/Diagrams/Architecture-Diagram-Prompts.md`, `Learning/Diagrams/Architecture-Preview.html`, and publication-ready visual PNGs (`Learning/Images/Architecture-Overview.png`, `Screen-Flow.png`, `Architecture-UML.png`, and `Architecture-ERD.png` with automatic SVG Crow's-Foot `||` / `o<` FK relationship connectors).
 - For core features requiring a step-by-step **Data Flow / Sequence Diagram** (`UI & Data` -> `Service / C#` -> `DB / External API`), use the 3-Lane Color-Coded Data Flow HTML template in `references/html-mockup-guide.md` (`Learning/Mockups/<Feature>-DataFlow.html` + `Capture-Mockup-Blocks.py --viewport-width 1120`).
 - **Lazy-Loaded Visual Reference Gallery (`references/examples/ref-01..07.png`):** When creating a diagram PNG, read *only* the single matching reference image from `references/examples/` (see the mapping table in `references/html-mockup-guide.md`) and follow the SVG RTL isolation rules (`direction="ltr"` on English/code `<text>` elements) plus mandatory Vision self-check (`read_file`) before embedding.

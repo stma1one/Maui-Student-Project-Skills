@@ -201,6 +201,10 @@ def validate_shared_files(repo_root: Path) -> list[str]:
             "project-template/Scripts/Export-Docs-Pdfs.py",
         ),
         (
+            "companion-skills/maui-step-guide-author/skills/maui-step-guide-author/scripts/generate_layout_anatomy.py",
+            "project-template/Scripts/Generate-Layout-Anatomy.py",
+        ),
+        (
             "companion-skills/maui-step-guide-author/skills/maui-step-guide-author/scripts/validate_tests.py",
             "project-template/Scripts/Validate-Tests.py",
         ),
@@ -1456,6 +1460,20 @@ def validate_install_and_compliance_scripts(repo_root: Path) -> list[str]:
                 notes_content = notes_file.read_text(encoding="utf-8")
                 if f"## [{pkg_ver}]" not in notes_content or "### Teacher Upgrade Action" not in notes_content:
                     errors.append("Build-Release-Zip.py extracted release notes missing version heading or Teacher Upgrade Action.")
+            comp_zip = zip_out_dir / f"maui-step-guide-author-v{pkg_ver}.zip"
+            comp_sha = zip_out_dir / f"maui-step-guide-author-v{pkg_ver}.zip.sha256"
+            if not comp_zip.is_file() or not comp_sha.is_file():
+                errors.append("Build-Release-Zip.py did not produce standalone maui-step-guide-author .zip and .sha256.")
+            else:
+                with zipfile.ZipFile(comp_zip, "r") as czf:
+                    cnames = czf.namelist()
+                if any("/evals/" in n or "__pycache__" in n for n in cnames):
+                    errors.append("Standalone companion ZIP leaked evals/ or __pycache__ files!")
+                for req_entry in ("Install-Skill.sh", "Install-Skill.ps1", "skills/maui-step-guide-author/SKILL.md", "skills/maui-step-guide-author/scripts/generate_layout_anatomy.py"):
+                    if not any(n.endswith(f"/{req_entry}") for n in cnames):
+                        errors.append(f"Standalone companion ZIP missing required entry: {req_entry}")
+                if not comp_sha.read_text(encoding="utf-8").startswith(sha256_file(comp_zip)):
+                    errors.append("Standalone companion ZIP SHA-256 checksum mismatch.")
 
         # 15. Guide Markdown linter & PDF highlighter edge-case parity regression tests (v1.15.0)
         v115_dir = tmp_path / "v115_guide_lint"
@@ -1620,6 +1638,71 @@ def validate_install_and_compliance_scripts(repo_root: Path) -> list[str]:
                 errors.append(f"Export-Docs-Pdfs.py failed to embed URL-encoded spaced image path: {exp_emb}")
             if "data:image/png;base64," not in gen_emb or gen_missing:
                 errors.append(f"Generate-Learning-Book-Pdf.py failed to embed URL-encoded spaced image path: missing={gen_missing}")
+
+        # 16. Golden reference chapters (--strict-guides zero doc-rot) & Generate-Layout-Anatomy.py regression tests (v1.16.0)
+        examples_dir = repo_root / "companion-skills/maui-step-guide-author/skills/maui-step-guide-author/references/examples"
+        for ex_name in ("example-ui-screen-guide.md", "example-non-ui-service-guide.md"):
+            ex_path = examples_dir / ex_name
+            if not ex_path.is_file():
+                errors.append(f"Missing golden reference example chapter: {ex_name}")
+            else:
+                ex_issues, ex_warnings = vlb_v115.validate_guide_markdown_file(ex_path, display_label=ex_name, strict_guides=True)
+                if ex_issues or ex_warnings:
+                    errors.append(f"Golden reference chapter '{ex_name}' failed --strict-guides: issues={ex_issues}, warnings={ex_warnings}")
+
+        gla_spec = importlib.util.spec_from_file_location("gla_mod", repo_root / "project-template/Scripts/Generate-Layout-Anatomy.py")
+        gla_mod = importlib.util.module_from_spec(gla_spec)
+        gla_spec.loader.exec_module(gla_mod)
+        dense_zones = gla_mod.normalize_zones(
+            [
+                {"label": f"Row {i}", "control": f"Grid.Row={i}", "y": i * 16, "height": 14}
+                for i in range(5)
+            ],
+            img_height=1000,
+            density=2.0,
+            status_bar_px=64,
+        )
+        card_tops, _ = gla_mod.resolve_card_positions(dense_zones, frame_top=88.0, frame_height=600.0, card_height=58.0, gap=10.0)
+        for i in range(1, len(card_tops)):
+            if card_tops[i] < card_tops[i - 1] + 58.0 + 9.5:
+                errors.append(f"Generate-Layout-Anatomy.py collision solver produced overlapping cards: {card_tops}")
+                break
+        if importlib.util.find_spec("playwright") is not None:
+            gla_dir = tmp_path / "v116_layout_anatomy"
+            (gla_dir / "Learning/Mockups").mkdir(parents=True, exist_ok=True)
+            mock_html = gla_dir / "Learning/Mockups/SampleScreen.html"
+            mock_html.write_text(
+                '<!doctype html><html lang="he" dir="rtl"><body style="margin:0">'
+                '<main data-guide-overview style="width:360px;background:#fff">'
+                '<div data-guide-block="hdr" data-guide-label="Row 0 — כותרת" data-guide-control="Label" style="height:60px;background:#0369a1;color:#fff">כותרת</div>'
+                '<div data-guide-block="body" data-guide-label="Row 1 — רשימה" data-guide-control="CollectionView" style="height:240px;background:#f8fafc">תוכן</div>'
+                '</main></body></html>',
+                encoding="utf-8",
+            )
+            gla_json = gla_dir / "SampleScreen-anatomy.json"
+            res_gla = subprocess.run(
+                [
+                    sys.executable,
+                    str(repo_root / "project-template/Scripts/Generate-Layout-Anatomy.py"),
+                    "--project-root",
+                    str(gla_dir),
+                    "--screen",
+                    "SampleScreen",
+                    "--mockup",
+                    str(mock_html),
+                    "--emit-json",
+                    str(gla_json),
+                ],
+                capture_output=True,
+                text=True,
+            )
+            out_png = gla_dir / "Learning/Images/SampleScreen-Layout-Anatomy.png"
+            if res_gla.returncode != 0 or not out_png.is_file() or out_png.stat().st_size < 1000:
+                errors.append(f"Generate-Layout-Anatomy.py Route B mockup test failed: rc={res_gla.returncode}, {res_gla.stdout} {res_gla.stderr}")
+            elif gla_json.is_file():
+                tele = json.loads(gla_json.read_text(encoding="utf-8"))
+                if tele.get("source") != "mockup" or len(tele.get("zones", [])) != 2 or float(tele.get("rail_ratio", 0)) < 0.18:
+                    errors.append(f"Generate-Layout-Anatomy.py telemetry invalid: {tele}")
 
     return errors
 

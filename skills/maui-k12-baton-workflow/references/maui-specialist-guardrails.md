@@ -299,13 +299,10 @@ For each meaningful code change, document:
 
 ### Step-by-Step Learning Books and UI Guides
 
-When documenting a screen, page, UI feature, or existing-project learning journey, use the `maui-step-guide-author` methodology:
-- For an existing project, map current files and behavior with the student before proposing milestones to the end goal.
-- Do not dump monolithic XAML or ViewModel files. Provide small source-grounded blocks with their file/layer, rationale, evidence, and a student checkpoint.
-- Prefer live `MAUI DevFlow` / Android screenshots (Section 10, Route A) when available; otherwise create an HTML visual model at `Learning/Mockups/<ScreenName>.html` (Route B fallback) and capture the overview and marked blocks with `Capture-Mockup-Blocks.py`, labelling HTML images as teaching models rather than emulator evidence.
-- Embed the resulting screen / `UI Layout Anatomy` images in the matching guide sections and ensure every fenced code block declares an explicit language tag.
-- Write all guide prose in **Hebrew** while preserving XAML elements, C# identifiers, and commands in **English**.
-- Save each screen guide at `Learning/Guides/<ScreenName>-Guide.md`, index it in `Learning/MAUI-Learning-Book.md`, and require the generated book validation report to pass before publication.
+When documenting a screen, page, UI feature, or existing-project learning journey, delegate chapter structure, staged code highlighting, member tables, and `UI Layout Anatomy` formatting to the standalone companion skill **`maui-step-guide-author`** (canonical rules live in `maui-step-guide-author/SKILL.md`, `references/guide-template.md`, and `references/html-mockup-guide.md`):
+- **Baton-Mode Precedence:** Always keep `studentCapabilityMode=true` active when Baton is installed (never bypass planning, concept, ownership, or test gates; complete assembled files serve strictly as post-practice verification references).
+- **Visual Priority (Section 10):** Prefer live `MAUI DevFlow` / Android screenshots (Route A) when available; otherwise use Route B HTML mockups + `Capture-Mockup-Blocks.py`, labelling HTML images as teaching models. Generate `UI Layout Anatomy` diagrams with `Generate-Layout-Anatomy.py` (`scripts/generate_layout_anatomy.py`).
+- **Artifacts & Blocking Gate:** Write guide prose in **Hebrew** with **English** identifiers, save chapters at `Learning/Guides/<ScreenName>-Guide.md`, index them in `Learning/MAUI-Learning-Book.md`, and require `Validate-Learning-Book.py` to pass before publication.
 
 ## Student Review Tone
 

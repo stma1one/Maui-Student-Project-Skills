@@ -3,7 +3,9 @@ param(
     [ValidateSet("Project", "Codex", "ClaudeCode")]
     [string] $Target,
 
-    [string] $ProjectPath = "."
+    [string] $ProjectPath = ".",
+
+    [switch] $Upgrade
 )
 
 $ErrorActionPreference = "Stop"
@@ -48,6 +50,8 @@ if ($Target -eq "Project") {
 
     $toolMap = @{
         "generate_book_pdf.py" = "Generate-Learning-Book-Pdf.py"
+        "export_docs_pdfs.py" = "Export-Docs-Pdfs.py"
+        "generate_layout_anatomy.py" = "Generate-Layout-Anatomy.py"
         "capture_mockup_blocks.py" = "Capture-Mockup-Blocks.py"
         "validate_learning_book.py" = "Validate-Learning-Book.py"
         "validate_bagrut_compliance.py" = "Validate-Bagrut-Compliance.py"
@@ -59,12 +63,14 @@ if ($Target -eq "Project") {
     }
     foreach ($entry in $toolMap.GetEnumerator()) {
         $srcTool = Join-Path $skillSource "scripts\$($entry.Key)"
-        if (Test-Path $srcTool) {
-            Copy-Item -LiteralPath $srcTool -Destination (Join-Path $projectScriptsDest $entry.Value) -Force
+        $dstTool = Join-Path $projectScriptsDest $entry.Value
+        if ((Test-Path $srcTool) -and ($Upgrade -or -not (Test-Path $dstTool))) {
+            Copy-Item -LiteralPath $srcTool -Destination $dstTool -Force
         }
     }
 
-    Write-Host "Installed MAUI Step Guide Author skill and Scripts tools into project: $resolvedProject"
+    $actionWord = if ($Upgrade) { "Upgraded" } else { "Installed" }
+    Write-Host "$actionWord MAUI Step Guide Author standalone skill and Scripts tools in project: $resolvedProject"
     return
 }
 
